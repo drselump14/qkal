@@ -1,18 +1,13 @@
 package main
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/drselump14/quickcal/parse"
+	"github.com/drselump14/qkal/parse"
+	"github.com/drselump14/qkal/quickadd"
 )
 
 // Create, edit and delete are qkal's own (.ics files in the vdir, see
@@ -79,19 +74,70 @@ func (m model) startEdit() (model, tea.Cmd) {
 		m.err = err.Error()
 		return m, nil
 	}
-	if cmd, ok := m.editInQuickcal(e); ok {
-		return m, cmd
+	from := quickText(e)
+	ref := m.addNow()
+	cals := m.cfg.cals
+	save := func(ev *parse.Event) error {
+		orig := parse.Parse(from, cals, e.Cal, ref)
+		if sameEvent(orig, ev) {
+			return nil
+		}
+		return m.updateICS(e, orig, ev)
 	}
-	if os.Getenv("QKAL_EDIT") != "inline" {
-		m.status = "no quickcal with --edit found (update quickcal); editing inline"
+	return m.openQuick(quickadd.Options{Initial: from, Editing: true, Default: e.Cal, Save: save}, "saved")
+}
+
+// openQuick shows the quickadd screen (embedded) over the calendar.
+func (m model) openQuick(o quickadd.Options, verb string) (model, tea.Cmd) {
+	st, cfg := m.store, m.cfg
+	o.Calendars = cfg.cals
+	o.Writable = cfg.writable()
+	if o.Default == "" {
+		o.Default = m.addCal
 	}
-	m.editing = &e
-	m.editFrom = quickText(e)
-	m.mode = modeAdd
-	m.input.Prompt = "✎ "
-	m.input.SetValue(m.editFrom)
-	m.input.CursorEnd()
-	return m, m.input.Focus()
+	o.Ref = m.addNow()
+	o.Embedded = true
+	if o.Save == nil { // adding
+		o.Save = m.createICS
+	}
+	o.DayEvents = func(d time.Time) []quickadd.Event { return quickEvents(st, d) }
+	o.Refresh = st.invalidate
+	qa := quickadd.New(o)
+	qa.SetSize(m.w, m.h)
+	m.qa, m.qaVerb = &qa, verb
+	m.mode = modeQuick
+	return m, qa.Init()
+}
+
+func quickEvents(st *store, d time.Time) []quickadd.Event {
+	evs := st.between(d, d)
+	sortEvents(evs)
+	out := make([]quickadd.Event, 0, len(evs))
+	for _, e := range evs {
+		out = append(out, quickadd.Event{Start: e.Start, End: e.End, AllDay: e.AllDay, Cal: e.Cal,
+			Title: e.Title, Color: colorsFor(e.Color).text})
+	}
+	return out
+}
+
+// updateQuick routes messages to the quickadd screen while it's open.
+func (m model) updateQuick(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case quickadd.SavedMsg:
+		m.mode, m.qa = modeNormal, nil
+		m.status = m.qaVerb + ": " + msg.Ev.Title
+		cmd := m.reloadAll()
+		return m, tea.Batch(cmd, m.moveTo(msg.Ev.StartDate))
+	case quickadd.CancelMsg:
+		m.mode, m.qa = modeNormal, nil
+		return m, nil
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+	}
+	next, cmd := m.qa.Update(msg)
+	qa := next.(quickadd.Model)
+	m.qa = &qa
+	return m, cmd
 }
 
 // submitLine creates or updates from the quickcal line.
@@ -167,54 +213,6 @@ func (m model) confirmText() string {
 	return fmt.Sprintf(" Delete “%s” (%s)? [y] yes · any other key cancels", e.Title, evStamp(e.Start, e.AllDay))
 }
 
-// ------------------------------------------------------------ quickcal
-
-// editInQuickcal opens the event in quickcal's own TUI (its editor mode:
-// --edit TEXT --edit-out FILE). quickcal writes the parsed result as JSON
-// and saves nothing itself; qkal then applies only the fields that changed.
-// ok=false (use the inline line) when quickcal is missing or QKAL_EDIT=inline.
-func (m model) editInQuickcal(e Event) (tea.Cmd, bool) {
-	if os.Getenv("QKAL_EDIT") == "inline" {
-		return nil, false
-	}
-	qc := editQuickcal()
-	if qc == "" {
-		return nil, false
-	}
-	f, err := os.CreateTemp("", "qkal-edit-*.json")
-	if err != nil {
-		return nil, false
-	}
-	out := f.Name()
-	f.Close()
-	os.Remove(out) // quickcal creates it only when you save: absent = cancelled
-	from := quickText(e)
-	cmd := exec.Command(qc, "--edit", from, "--edit-out", out)
-	return tea.ExecProcess(cmd, func(runErr error) tea.Msg {
-		defer os.Remove(out)
-		b, err := os.ReadFile(out)
-		if err != nil {
-			if runErr != nil {
-				return writeDoneMsg{err: fmt.Errorf("quickcal: %w", runErr)}
-			}
-			return writeDoneMsg{what: "edit cancelled", day: m.cur}
-		}
-		var ev parse.Event
-		if err := json.Unmarshal(b, &ev); err != nil {
-			return writeDoneMsg{err: fmt.Errorf("quickcal result: %w", err)}
-		}
-		orig := parse.Parse(from, m.cfg.cals, e.Cal, m.addNow())
-		if sameEvent(orig, &ev) {
-			return writeDoneMsg{what: "no changes", day: m.cur}
-		}
-		title := e.Title
-		if ev.Title != orig.Title {
-			title = ev.Title
-		}
-		return writeDoneMsg{what: "saved: " + title, day: ev.StartDate, err: m.updateICS(e, orig, &ev)}
-	}), true
-}
-
 // sameEvent: nothing updateICS would write differs.
 func sameEvent(a, b *parse.Event) bool {
 	as, ae, aAll := pspan(a)
@@ -269,38 +267,4 @@ func quickRepeat(rule string) string {
 		out += " until " + until
 	}
 	return out
-}
-
-var (
-	quickcalOnce sync.Once
-	quickcalPath string
-)
-
-// editQuickcal finds a quickcal that has the editor mode (--edit in its
-// --help): an older build earlier in PATH would ignore --edit and open empty.
-func editQuickcal() string {
-	quickcalOnce.Do(func() {
-		home, _ := os.UserHomeDir()
-		dirs := filepath.SplitList(os.Getenv("PATH"))
-		dirs = append(dirs, "/usr/local/bin", "/opt/homebrew/bin", filepath.Join(home, "go", "bin"), filepath.Join(home, ".local", "bin"))
-		seen := map[string]bool{}
-		for _, d := range dirs {
-			p := filepath.Join(d, "quickcal")
-			if seen[p] {
-				continue
-			}
-			seen[p] = true
-			if st, err := os.Stat(p); err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
-				continue
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			out, _ := exec.CommandContext(ctx, p, "--help").CombinedOutput()
-			cancel()
-			if strings.Contains(string(out), "--edit") {
-				quickcalPath = p
-				return
-			}
-		}
-	})
-	return quickcalPath
 }

@@ -1,19 +1,19 @@
 // qkal: a small ikhal-like calendar TUI for khal with day/week/month views,
-// vim keys and quickcal natural-language quick add.
+// vim keys and a natural-language add/edit screen (package quickadd).
 package main
 
 import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/drselump14/quickcal/parse"
+	"github.com/drselump14/qkal/parse"
+	"github.com/drselump14/qkal/quickadd"
 )
 
 type viewKind int
@@ -35,6 +35,7 @@ const (
 	modeDetail
 	modeHelp
 	modeConfirm
+	modeQuick // quickadd screen (n / e)
 )
 
 type model struct {
@@ -55,10 +56,12 @@ type model struct {
 	pending string // first key of a two-key command (g)
 
 	input    textinput.Model
-	addCal   string // default calendar for quick add (ctrl+t cycles)
-	store    *store // parsed .ics files, shared across model copies
-	editing  *Event // event being edited on the quickcal line, nil when adding
-	editFrom string // the quickcal text the edit started from
+	addCal   string          // default calendar for quick add (ctrl+t cycles)
+	store    *store          // parsed .ics files, shared across model copies
+	qa       *quickadd.Model // open quickadd screen (modeQuick)
+	qaVerb   string          // "added" / "saved" for the status line
+	editing  *Event          // event being edited on the quickcal line, nil when adding
+	editFrom string          // the quickcal text the edit started from
 	status   string
 	err      string
 }
@@ -287,6 +290,13 @@ func (m *model) periodBounds() (time.Time, time.Time) {
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.mode == modeQuick && m.qa != nil {
+		if mm, ok := msg.(monthMsg); ok { // keep the calendar loading underneath
+			m.applyMonth(mm)
+			return m, nil
+		}
+		return m.updateQuick(msg)
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		first := m.w == 0
@@ -470,8 +480,8 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case m.view == viewMonth:
 			return m, m.setView(viewDay)
 		}
-	case "n", "A": // new event in the full quickcal TUI; reload when it exits
-		return m, tea.ExecProcess(exec.Command("quickcal"), func(err error) tea.Msg { return execDoneMsg{err} })
+	case "n", "A": // new event on the quickadd screen, on the cursor day
+		return m.openQuick(quickadd.Options{}, "added")
 	case "o", "i": // inline quick add on the cursor day (quickcal syntax)
 		m.mode = modeAdd
 		m.editing = nil
@@ -650,10 +660,16 @@ func (m model) conflicts(ev *parse.Event) []Event {
 // ------------------------------------------------------------------ main
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "add" {
+		fixPath()
+		detectTheme()
+		runAdd(os.Args[2:])
+		return
+	}
 	viewFlag := flag.String("view", "day", "initial view: day, week, month or agenda")
 	dateFlag := flag.String("date", "", "initial date (YYYY-MM-DD), default today")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: qkal [-view day|week|month|agenda] [-date YYYY-MM-DD]\n")
+		fmt.Fprintf(os.Stderr, "usage: qkal [-view day|week|month|agenda] [-date YYYY-MM-DD]\n       qkal add [--fit | -n TEXT | -x TEXT]   quick add (see qkal add -h)\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

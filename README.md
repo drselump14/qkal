@@ -1,20 +1,24 @@
 # qkal
 
 A small ikhal-like calendar TUI for [khal](https://github.com/pimutils/khal)-style vdir calendars:
-day, week, month and agenda views, vim keys, and natural-language quick add powered by
-[quickcal](https://github.com/drselump14/quickcal)'s parser.
+day, week, month and agenda views, vim keys, and a natural-language add/edit screen (formerly the
+separate quickcal app, now built in).
 
 ```sh
 go install github.com/drselump14/qkal@latest
 qkal                 # day view, today
 qkal -view agenda    # day | week | month | agenda
 qkal -date 2026-12-24
+qkal add             # just the quick-add screen (pop-up / hotkey window)
+qkal add --fit       # same, sizing its kitty window (and centring it with yabai)
+qkal add -n "gym mon 7pm /work"   # dry run: how it parses
+qkal add -x "gym mon 7pm /work"   # create directly
 ```
 
 qkal does not need the khal program. It reads the calendar folders (vdirs, e.g. synced by
 vdirsyncer) listed in a khal-format config: `$QKAL_CONFIG`, else `~/.config/qkal/config`, else
-khal's own `~/.config/khal/config`. Optional: `quickcal` for the `n` key (quickcal itself still uses
-khal to save).
+khal's own `~/.config/khal/config`. Optional: [aichat](https://github.com/sigoden/aichat) for the AI
+fallback on the add screen (`QUICKCAL_AI=off` disables it).
 
 ## Config
 
@@ -64,18 +68,22 @@ property (RFC 7986) overrides its calendar's colour.
 | `ctrl+e` `ctrl+y` `ctrl+d` `ctrl+u` | scroll the timeline |
 | `<count>` | repeat a motion: `3l`, `2L` |
 | `enter` | open the selected event (month view with no event: open the day) |
-| `n` `A` | new event in quickcal, reload when it exits |
-| `o` `i` | inline quick add on the cursor day, quickcal syntax (`ctrl+t` cycles calendar, `esc` cancels) |
-| `e` | edit the selected event in quickcal (pre-filled; enter saves, `ctrl+q` cancels). Without quickcal, or with `QKAL_EDIT=inline`, on the inline quickcal line |
+| `n` `A` | new event on the add screen (cursor day; enter saves, `ctrl+q` or `esc esc` goes back) |
+| `o` `i` | one-line quick add at the bottom (`ctrl+t` cycles calendar, `esc` cancels) |
+| `e` | edit the selected event on the add screen, pre-filled with it |
 | `D` `x` | delete the selected event; repeating events ask: this occurrence or all |
 | `r` `ctrl+l` | reload |
 | `?` · `q` | help · quit |
 
-## Quick add
+## Add screen
 
-Same syntax as quickcal (`Lunch 12:30 for 90m at Sushiro /work`, `Gym every mon 7pm`,
-`remind 15m`, `:: notes`). Dates are relative to the cursor day: on another day, `3pm` lands on
-that day and `tomorrow` means the day after it. The preview shows conflicts with loaded events.
+`n` (or `qkal add`) opens the entry screen: type an event the way you'd say it and see a live
+preview, conflicts, the month and the day's events. Syntax: `Lunch with Ana 12:30 for 90m at
+Sushiro /work`, `Vacation dec 24 - dec 28`, `Gym every mon 7pm until 2027-03-01`, `remind 15m`,
+`:: notes`. The input has vi keys (`esc` normal mode, motions, `d`/`c`/`y`, counts, `u`/`ctrl+r`),
+`ctrl+t` cycles the calendar and `ctrl+a` forces the AI parse (aichat; it kicks in by itself for
+non-English text). Inside qkal, dates count from the cursor day: `3pm` lands on that day and
+`tomorrow` means the day after it.
 
 ## Reading, creating and editing
 
@@ -87,10 +95,8 @@ calendars are refused.
 
 - **Add**: quickcal syntax, e.g. `Dentist mon 9:30 for 45m @ Shinjuku remind 15m :: bring card /work`.
   Times are written with the local zone's TZID and a VTIMEZONE.
-- **Edit**: `e` opens quickcal in its editor mode (`quickcal --edit TEXT --edit-out FILE`): full
-  quickcal UI (vi keys, AI fallback, conflict preview, the edited event itself excluded), and on
-  enter quickcal hands the parsed event back as JSON instead of saving; qkal applies it. The inline
-  line works the same way: `e` fills it with the event (`Title 2026-11-27 14:00-15:00 @ Place /cal`).
+- **Edit**: `e` opens the add screen pre-filled with the event (`Title 2026-11-27 14:00-15:00
+  every week remind 10m @ Place /cal :: notes`, note lines joined with ` ⏎ `).
   Only what you change is written: the starting text and your edit are both parsed, and fields
   that come out the same are left alone, so quirks of the parser never rewrite a title by
   accident. Changing `/cal` moves the event to that calendar. Adding `every week`/`remind 10m`

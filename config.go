@@ -236,3 +236,14 @@ func midnight(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
+
+// writable lists calendars that aren't read-only (quickadd's ctrl+t cycle).
+func (c khalConfig) writable() []string {
+	var out []string
+	for _, n := range c.cals {
+		if !c.info[n].readonly {
+			out = append(out, n)
+		}
+	}
+	return out
+}

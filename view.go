@@ -53,6 +53,9 @@ func (m model) View() string {
 	if m.w == 0 {
 		return ""
 	}
+	if m.mode == modeQuick && m.qa != nil {
+		return m.qa.View()
+	}
 	header := m.header()
 	var body string
 	switch m.view {
@@ -797,10 +800,10 @@ func helpBox() string {
 		{"ctrl+e/y ctrl+d/u", "scroll the timeline"},
 		{"<count>", "prefix a motion, e.g. 3l, 2L"},
 		{"⏎", "open selected event"},
-		{"n A", "new event in quickcal"},
-		{"o i", "inline quick add on the cursor day (quickcal syntax)"},
+		{"n A", "new event on the add screen"},
+		{"o i", "one-line quick add on the cursor day"},
 		{"ctrl+t (adding)", "cycle calendar"},
-		{"e", "edit the selected event on the quickcal line"},
+		{"e", "edit the selected event on the add screen"},
 		{"D x", "delete the selected event (repeating: this one or all)"},
 		{"r ctrl+l", "reload from khal"},
 		{"q", "quit"},

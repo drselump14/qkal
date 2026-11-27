@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drselump14/quickcal/parse"
+	"github.com/drselump14/qkal/parse"
 	"github.com/emersion/go-ical"
 )
 
