@@ -124,13 +124,25 @@ func quickEvents(st *store, d time.Time) []quickadd.Event {
 func (m model) updateQuick(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case quickadd.SavedMsg:
+		if m.addSession && m.qaVerb == "added" { // `qkal add`: stay for the next one
+			m.qa.Reset("✓ added '" + msg.Ev.Title + "' · " + msg.Ev.StartDate.Format("Mon Jan 2") + " · " + msg.Ev.Calendar)
+			return m, m.reloadAll()
+		}
 		m.mode, m.qa = modeNormal, nil
 		m.status = m.qaVerb + ": " + msg.Ev.Title
 		cmd := m.reloadAll()
 		return m, tea.Batch(cmd, m.moveTo(msg.Ev.StartDate))
 	case quickadd.CancelMsg:
+		if m.addSession && m.qaVerb == "added" {
+			return m, tea.Quit
+		}
 		m.mode, m.qa = modeNormal, nil
 		return m, nil
+	case quickadd.CalendarMsg: // ctrl+o: show the calendar, keep the draft for ctrl+o back
+		m.parked, m.parkVerb, m.qa = m.qa, m.qaVerb, nil
+		m.mode = modeNormal
+		m.status = "draft kept · ctrl+o returns to it"
+		return m, m.reloadAll()
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	}

@@ -51,18 +51,10 @@ func runAdd(args []string) {
 		fmt.Fprintln(os.Stderr, "qkal add: unknown argument", args[0])
 		os.Exit(2)
 	}
-	st := m.store
-	qa := quickadd.New(quickadd.Options{
-		Calendars: m.cfg.cals, Writable: m.cfg.writable(), Default: m.cfg.defaultCal,
-		DayEvents: func(d time.Time) []quickadd.Event { return quickEvents(st, d) },
-		Save: func(ev *parse.Event) error {
-			err := m.createICS(ev)
-			st.invalidate()
-			return err
-		},
-		Refresh: st.invalidate,
-	})
-	if _, err := tea.NewProgram(qa, tea.WithAltScreen(), tea.WithReportFocus()).Run(); err != nil {
+	// the whole app, starting on the add screen: ctrl+o shows the calendar
+	m.addSession = true
+	m, _ = m.openQuick(quickadd.Options{}, "added")
+	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithReportFocus()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

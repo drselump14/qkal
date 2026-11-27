@@ -48,9 +48,11 @@ type Options struct {
 	Embedded  bool                        // inside qkal: report Saved/Cancel instead of quitting
 }
 
-// SavedMsg / CancelMsg tell an embedding host the session ended.
+// SavedMsg / CancelMsg tell an embedding host the session ended;
+// CalendarMsg asks it to show the calendar (ctrl+o), keeping this draft.
 type SavedMsg struct{ Ev *parse.Event }
 type CancelMsg struct{}
+type CalendarMsg struct{}
 
 type savedMsg struct {
 	ev  *parse.Event
@@ -343,6 +345,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.reparse()
 			}
 			return m, nil
+		case "ctrl+o":
+			if m.o.Embedded {
+				return m, func() tea.Msg { return CalendarMsg{} }
+			}
+			return m, nil
 		case "ctrl+a":
 			if !m.aiOn {
 				m.status = yellow.Render("AI off (aichat missing or QUICKCAL_AI=off)")
@@ -461,7 +468,7 @@ func (m Model) View() string {
 		enter = " enter save ·"
 	}
 	if m.o.Embedded {
-		quit = " ^q back"
+		quit = " ^o calendar · ^q back"
 	}
 	keys := yellow.Render("-- INSERT --") + dim.Render(enter+" esc normal · ^z undo · ^t cal · ^a AI · ^l refresh ·"+quit)
 	if m.vi.mode == normalMode {
@@ -659,4 +666,15 @@ func monthGrid(focus, today time.Time) string {
 func centre(s string, w int) string {
 	pad := max(w-len(s), 0)
 	return strings.Repeat(" ", pad/2) + s
+}
+
+// Reset clears the input for the next event and shows status (used by
+// `qkal add`, which stays open after each save).
+func (m *Model) Reset(status string) {
+	m.vi.Clear(&m.input) // undoable: esc u brings the text back
+	m.ev, m.edited, m.aiState = nil, nil, ""
+	m.o.Editing = false
+	m.focus = midnight(m.o.ref())
+	m.dayCache = map[string][]Event{}
+	m.status = green.Bold(true).Render(status)
 }

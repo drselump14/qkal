@@ -55,15 +55,18 @@ type model struct {
 	count   string // vim count prefix
 	pending string // first key of a two-key command (g)
 
-	input    textinput.Model
-	addCal   string          // default calendar for quick add (ctrl+t cycles)
-	store    *store          // parsed .ics files, shared across model copies
-	qa       *quickadd.Model // open quickadd screen (modeQuick)
-	qaVerb   string          // "added" / "saved" for the status line
-	editing  *Event          // event being edited on the quickcal line, nil when adding
-	editFrom string          // the quickcal text the edit started from
-	status   string
-	err      string
+	input      textinput.Model
+	addCal     string          // default calendar for quick add (ctrl+t cycles)
+	store      *store          // parsed .ics files, shared across model copies
+	qa         *quickadd.Model // open quickadd screen (modeQuick)
+	qaVerb     string          // "added" / "saved" for the status line
+	parked     *quickadd.Model // add/edit draft hidden by ctrl+o
+	parkVerb   string          // its qaVerb
+	addSession bool            // started as `qkal add`: stays on the add screen
+	editing    *Event          // event being edited on the quickcal line, nil when adding
+	editFrom   string          // the quickcal text the edit started from
+	status     string
+	err        string
 }
 
 // slot is the minutes per timeline row: as few as possible while the whole
@@ -103,7 +106,12 @@ func newModel(view viewKind, start time.Time) model {
 	return m
 }
 
-func (m model) Init() tea.Cmd { return m.ensureLoaded() }
+func (m model) Init() tea.Cmd {
+	if m.qa != nil { // `qkal add` starts on the add screen
+		return tea.Batch(m.ensureLoaded(), m.qa.Init())
+	}
+	return m.ensureLoaded()
+}
 
 func loadMonthCmd(st *store, key string) tea.Cmd {
 	return func() tea.Msg {
@@ -480,6 +488,14 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case m.view == viewMonth:
 			return m, m.setView(viewDay)
 		}
+	case "ctrl+o": // back to the add/edit draft parked by ctrl+o
+		if m.parked != nil {
+			m.qa, m.parked, m.qaVerb = m.parked, nil, m.parkVerb
+			m.qa.SetSize(m.w, m.h)
+			m.mode = modeQuick
+			return m, nil
+		}
+		return m.openQuick(quickadd.Options{}, "added")
 	case "n", "A": // new event on the quickadd screen, on the cursor day
 		return m.openQuick(quickadd.Options{}, "added")
 	case "o", "i": // inline quick add on the cursor day (quickcal syntax)

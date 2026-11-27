@@ -801,6 +801,7 @@ func helpBox() string {
 		{"<count>", "prefix a motion, e.g. 3l, 2L"},
 		{"⏎", "open selected event"},
 		{"n A", "new event on the add screen"},
+		{"ctrl+o", "toggle calendar / add screen (keeps the draft)"},
 		{"o i", "one-line quick add on the cursor day"},
 		{"ctrl+t (adding)", "cycle calendar"},
 		{"e", "edit the selected event on the add screen"},

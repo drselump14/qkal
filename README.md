@@ -69,6 +69,7 @@ property (RFC 7986) overrides its calendar's colour.
 | `<count>` | repeat a motion: `3l`, `2L` |
 | `enter` | open the selected event (month view with no event: open the day) |
 | `n` `A` | new event on the add screen (cursor day; enter saves, `ctrl+q` or `esc esc` goes back) |
+| `ctrl+o` | switch between the calendar and the add/edit screen; the draft is kept (works in `qkal add` too) |
 | `o` `i` | one-line quick add at the bottom (`ctrl+t` cycles calendar, `esc` cancels) |
 | `e` | edit the selected event on the add screen, pre-filled with it |
 | `D` `x` | delete the selected event; repeating events ask: this occurrence or all |
