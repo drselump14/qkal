@@ -65,34 +65,62 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// khalConfigPath: $QKAL_CONFIG, else ~/.config/qkal/config, else khal's own
-// ~/.config/khal/config (only the file; the khal program is not needed).
+// configDir is ~/.config (or $XDG_CONFIG_HOME).
+func configDir() string {
+	if base := os.Getenv("XDG_CONFIG_HOME"); base != "" {
+		return base
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config")
+}
+
+// tomlConfigPath is qkal's own config file.
+func tomlConfigPath() string { return filepath.Join(configDir(), "qkal", "config.toml") }
+
+// khalConfigPath is the config qkal reads: $QKAL_CONFIG, else
+// ~/.config/qkal/config.toml, else khal's own ~/.config/khal/config (only
+// the file; the khal program is not needed).
 func khalConfigPath() string {
 	if p := os.Getenv("QKAL_CONFIG"); p != "" {
 		return p
 	}
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".config")
-	}
-	// qkal's own config (same format as khal's) wins; khal's is the fallback
-	if p := filepath.Join(base, "qkal", "config"); fileExists(p) {
+	if p := tomlConfigPath(); fileExists(p) {
 		return p
 	}
-	return filepath.Join(base, "khal", "config")
+	return filepath.Join(configDir(), "khal", "config")
 }
 
+// loadConfig reads qkal's TOML config or, failing that, khal's config.
 func loadConfig() khalConfig {
+	p := khalConfigPath()
+	var (
+		c      khalConfig
+		colors map[string]string
+		err    error
+	)
+	if strings.HasSuffix(p, ".toml") {
+		c, colors, err = loadTOML(p)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "qkal:", err)
+			os.Exit(2)
+		}
+	} else {
+		c, colors = loadKhal(p)
+	}
+	return finishConfig(c, colors)
+}
+
+// loadKhal reads khal's INI-style config.
+func loadKhal(path string) (khalConfig, map[string]string) {
 	c := khalConfig{firstDay: time.Monday, info: map[string]calInfo{}}
-	f, err := os.Open(khalConfigPath())
+	colors := map[string]string{}
+	f, err := os.Open(path)
 	if err != nil {
-		return c
+		return c, colors
 	}
 	defer f.Close()
 	home, _ := os.UserHomeDir()
 	section, name := "", ""
-	colors := map[string]string{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		l := strings.TrimSpace(sc.Text())
@@ -123,10 +151,7 @@ func loadConfig() khalConfig {
 			ci := c.info[name]
 			switch k {
 			case "path":
-				if strings.HasPrefix(v, "~/") {
-					v = filepath.Join(home, v[2:])
-				}
-				ci.path = os.ExpandEnv(v)
+				ci.path = expandPath(v, home)
 			case "readonly":
 				ci.readonly = strings.EqualFold(v, "true")
 			case "color":
@@ -140,6 +165,19 @@ func loadConfig() khalConfig {
 			c.firstDay = time.Weekday((n + 1) % 7)
 		}
 	}
+	return c, colors
+}
+
+func expandPath(v, home string) string {
+	if strings.HasPrefix(v, "~/") {
+		v = filepath.Join(home, v[2:])
+	}
+	return os.ExpandEnv(v)
+}
+
+// finishConfig resolves colours (config, else the vdir's color file) and
+// the default calendar.
+func finishConfig(c khalConfig, colors map[string]string) khalConfig {
 	for n, ci := range c.info {
 		col := colors[n]
 		if col == "" { // vdirsyncer metasync stores it in the folder

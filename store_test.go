@@ -107,3 +107,33 @@ func TestQuickRepeat(t *testing.T) {
 		t.Errorf("noteLines = %q", got)
 	}
 }
+
+func TestLoadTOML(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	os.WriteFile(p, []byte(`default_calendar = "work"
+first_weekday = "sunday"
+
+[[calendars]]
+name = "work"
+path = "/tmp/work"
+color = "tomato"
+
+[[calendars]]
+name = "hol"
+path = "/tmp/hol"
+readonly = true
+`), 0o644)
+	c, colors, err := loadTOML(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = finishConfig(c, colors)
+	if strings.Join(c.cals, ",") != "work,hol" || c.defaultCal != "work" || c.firstDay != time.Sunday ||
+		c.info["work"].color != "#ff6347" || !c.info["hol"].readonly {
+		t.Fatalf("bad config: %+v", c)
+	}
+	os.WriteFile(p, []byte("[[calendars]]\nname = \"x\"\npath = \"/x\"\ncolour = \"red\"\n"), 0o644)
+	if _, _, err := loadTOML(p); err == nil || !strings.Contains(err.Error(), "colour") {
+		t.Fatalf("want unknown-key error, got %v", err)
+	}
+}

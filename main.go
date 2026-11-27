@@ -702,6 +702,10 @@ func (m model) conflicts(ev *parse.Event) []Event {
 // ------------------------------------------------------------------ main
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "config" {
+		runConfig(os.Args[2:])
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "add" {
 		fixPath()
 		detectTheme()

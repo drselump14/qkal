@@ -16,33 +16,34 @@ qkal add -x "gym mon 7pm /work"   # create directly
 ```
 
 qkal does not need the khal program. It reads the calendar folders (vdirs, e.g. synced by
-vdirsyncer) listed in a khal-format config: `$QKAL_CONFIG`, else `~/.config/qkal/config`, else
-khal's own `~/.config/khal/config`. Optional: [aichat](https://github.com/sigoden/aichat) for the AI
-fallback on the add screen (`QUICKCAL_AI=off` disables it).
+vdirsyncer) listed in its config: `$QKAL_CONFIG`, else `~/.config/qkal/config.toml`, else khal's
+own `~/.config/khal/config` (khal's format). Optional: [aichat](https://github.com/sigoden/aichat)
+for the AI fallback on the add screen (`QUICKCAL_AI=off` disables it).
 
 ## Config
 
-Same format and keys as khal's, so you can copy khal's config to `~/.config/qkal/config` and
-change what qkal should show differently (e.g. colours):
+`~/.config/qkal/config.toml`. `qkal config init` writes it from your khal config; `qkal config`
+prints the file in use.
 
-```ini
-[calendars]
-  [[work]]
-  path = ~/.calendars/work/me@example.com
-  color = 172            # khal name ("light green"), CSS name ("tomato"), 0-255, or #rrggbb
-  [[holidays]]
-  path = ~/.calendars/holidays
-  readonly = True        # qkal never writes here
+```toml
+default_calendar = "work"
+first_weekday = "monday"
 
-[default]
-default_calendar = work
+[[calendars]]
+name = "work"
+path = "~/.calendars/work/me@example.com"
+color = "#90dbe1"        # khal name ("light green"), CSS name ("tomato"), 0-255, or "#rrggbb"
 
-[locale]
-firstweekday = 0         # 0 = Monday
+[[calendars]]
+name = "holidays"
+path = "~/.calendars/holidays"
+color = "#ef0014"
+readonly = true          # qkal never writes here
 ```
 
-Without `color`, the vdir's `color` file (vdirsyncer metasync) is used. An event's own `COLOR`
-property (RFC 7986) overrides its calendar's colour.
+Calendars are listed in this order. Without `color`, the vdir's `color` file (vdirsyncer metasync)
+is used. An event's own `COLOR` property (RFC 7986) overrides its calendar's colour. Unknown keys
+are reported as errors, so typos don't go unnoticed.
 
 ## Views
 
