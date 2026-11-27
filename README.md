@@ -72,6 +72,8 @@ property (RFC 7986) overrides its calendar's colour.
 | `ctrl+o` | switch between the calendar and the add/edit screen; the draft is kept (works in `qkal add` too) |
 | `o` `i` | one-line quick add at the bottom (`ctrl+t` cycles calendar, `esc` cancels) |
 | `e` | edit the selected event on the add screen, pre-filled with it |
+| `y` `p` | yank the selected event, paste a copy on the cursor day at the same time |
+| `Y` | duplicate via the add screen, pre-filled (change the date or details, enter saves) |
 | `D` `x` | delete the selected event; repeating events ask: this occurrence or all |
 | `r` `ctrl+l` | reload |
 | `?` · `q` | help · quit |

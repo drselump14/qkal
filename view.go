@@ -805,6 +805,8 @@ func helpBox() string {
 		{"o i", "one-line quick add on the cursor day"},
 		{"ctrl+t (adding)", "cycle calendar"},
 		{"e", "edit the selected event on the add screen"},
+		{"y p", "yank the event / paste it on the cursor day (same time)"},
+		{"Y", "duplicate via the add screen (change date or details first)"},
 		{"D x", "delete the selected event (repeating: this one or all)"},
 		{"r ctrl+l", "reload from khal"},
 		{"q", "quit"},

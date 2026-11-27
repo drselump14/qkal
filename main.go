@@ -62,6 +62,7 @@ type model struct {
 	qaVerb     string          // "added" / "saved" for the status line
 	parked     *quickadd.Model // add/edit draft hidden by ctrl+o
 	parkVerb   string          // its qaVerb
+	yanked     *Event          // y: event to paste with p
 	addSession bool            // started as `qkal add`: stays on the add screen
 	editing    *Event          // event being edited on the quickcal line, nil when adding
 	editFrom   string          // the quickcal text the edit started from
@@ -506,6 +507,31 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.input.Focus()
 	case "e":
 		return m.startEdit()
+	case "y": // yank (copy) the selected event
+		e, ok := m.selected()
+		if !ok {
+			m.err = "no event selected"
+			return m, nil
+		}
+		m.yanked = &e
+		m.status = "yanked: " + e.Title + " · p pastes on the cursor day, Y duplicates via the add screen"
+		return m, nil
+	case "p": // paste the yanked event onto the cursor day, same time
+		if m.yanked == nil {
+			m.err = "nothing yanked (y copies the selected event)"
+			return m, nil
+		}
+		ev := copyTo(*m.yanked, m.cur, m.cfg)
+		m.status = "pasting…"
+		return m, writeCmd("pasted: "+ev.Title+" · "+m.cur.Format("Mon Jan 2"), m.cur, false, func() error { return m.createICS(ev) })
+	case "Y": // duplicate via the add screen, pre-filled, to change date or details first
+		e, ok := m.selected()
+		if !ok {
+			m.err = "no event selected"
+			return m, nil
+		}
+		e.Rule = "" // a copy of one occurrence, not the series
+		return m.openQuick(quickadd.Options{Initial: quickText(e), Default: e.Cal}, "added")
 	case "D", "x":
 		if _, ok := m.selected(); !ok {
 			m.err = "no event selected"

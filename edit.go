@@ -280,3 +280,28 @@ func quickRepeat(rule string) string {
 	}
 	return out
 }
+
+// copyTo builds a new single event from e on day: same time of day and
+// length, title, location, notes, reminder and calendar (read-only
+// calendars fall back to the default one).
+func copyTo(e Event, day time.Time, cfg khalConfig) *parse.Event {
+	cal := e.Cal
+	if cfg.info[cal].readonly {
+		cal = cfg.defaultCal
+	}
+	ev := &parse.Event{Title: e.Title, Location: e.Location, Description: e.Description,
+		Calendar: cal, Alarm: e.Alarm, StartDate: midnight(day), StartMin: -1, EndMin: -1}
+	if e.AllDay {
+		ev.AllDay = true
+		if n := int(e.End.Sub(e.Start).Hours()/24 + 0.5); n > 0 {
+			ev.EndDate = ev.StartDate.AddDate(0, 0, n)
+		}
+		return ev
+	}
+	ev.StartMin = e.Start.Hour()*60 + e.Start.Minute()
+	ev.Duration = e.End.Sub(e.Start)
+	if ev.Duration <= 0 {
+		ev.Duration = time.Minute // keep zero-length events (reminders) short
+	}
+	return ev
+}
