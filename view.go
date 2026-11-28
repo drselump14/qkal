@@ -108,6 +108,9 @@ func (m model) header() string {
 	if len(m.loading) > 0 {
 		left += stDim.Render("  loading…")
 	}
+	if m.syncing {
+		left += stDim.Render("  syncing…")
+	}
 	var tabs []string
 	for i, n := range viewNames {
 		st := stTab
@@ -809,6 +812,7 @@ func helpBox() string {
 		{"Y", "duplicate via the add screen (change date or details first)"},
 		{"D x", "delete the selected event (repeating: this one or all)"},
 		{"r ctrl+l", "reload from khal"},
+		{"S", "sync now (vdirsyncer); also runs after each add/edit/delete"},
 		{"q", "quit"},
 	}
 	var b strings.Builder

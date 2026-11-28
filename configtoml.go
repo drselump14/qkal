@@ -16,6 +16,9 @@ package main
 //	color    = "#ef0014"
 //	readonly = true
 //
+//	sync_command  = "vdirsyncer sync"   # default: vdirsyncer if installed; "" = off
+//	sync_on_write = true                # sync after each add/edit/delete
+//
 // `qkal config init` writes one from khal's config.
 
 import (
@@ -32,6 +35,8 @@ import (
 type tomlConfig struct {
 	DefaultCalendar string         `toml:"default_calendar"`
 	FirstWeekday    string         `toml:"first_weekday"`
+	SyncCommand     *string        `toml:"sync_command,omitempty"`
+	SyncOnWrite     *bool          `toml:"sync_on_write,omitempty"`
 	Calendars       []tomlCalendar `toml:"calendars"`
 }
 
@@ -48,7 +53,7 @@ var weekdayNames = map[string]time.Weekday{
 }
 
 func loadTOML(path string) (khalConfig, map[string]string, error) {
-	c := khalConfig{firstDay: time.Monday, info: map[string]calInfo{}}
+	c := khalConfig{firstDay: time.Monday, info: map[string]calInfo{}, syncOnWrite: true}
 	colors := map[string]string{}
 	var t tomlConfig
 	md, err := toml.DecodeFile(path, &t)
@@ -71,6 +76,10 @@ func loadTOML(path string) (khalConfig, map[string]string, error) {
 		colors[cal.Name] = cal.Color
 	}
 	c.defaultCal = t.DefaultCalendar
+	c.syncCmd = t.SyncCommand
+	if t.SyncOnWrite != nil {
+		c.syncOnWrite = *t.SyncOnWrite
+	}
 	if t.FirstWeekday != "" {
 		d, ok := weekdayNames[strings.ToLower(t.FirstWeekday)]
 		if !ok {
@@ -126,7 +135,10 @@ func runConfig(args []string) {
 
 func encodeTOML(c khalConfig, colors map[string]string, from string) ([]byte, error) {
 	home, _ := os.UserHomeDir()
-	t := tomlConfig{DefaultCalendar: c.defaultCal, FirstWeekday: strings.ToLower(c.firstDay.String())}
+	t := tomlConfig{DefaultCalendar: c.defaultCal, FirstWeekday: strings.ToLower(c.firstDay.String()), SyncCommand: c.syncCmd}
+	if !c.syncOnWrite {
+		t.SyncOnWrite = &c.syncOnWrite
+	}
 	for _, n := range c.cals {
 		ci := c.info[n]
 		path := ci.path

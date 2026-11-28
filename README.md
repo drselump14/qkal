@@ -41,6 +41,15 @@ color = "#ef0014"
 readonly = true          # qkal never writes here
 ```
 
+Syncing: after each add, edit, delete or paste qkal runs the sync command in the background so
+the change reaches the server right away, and `S` runs it by hand. Defaults to
+`vdirsyncer -v ERROR sync` when vdirsyncer is installed.
+
+```toml
+sync_command  = "vdirsyncer sync calendar"   # any shell command; "" turns syncing off
+sync_on_write = false                        # only sync on S
+```
+
 Calendars are listed in this order. Without `color`, the vdir's `color` file (vdirsyncer metasync)
 is used. An event's own `COLOR` property (RFC 7986) overrides its calendar's colour. Unknown keys
 are reported as errors, so typos don't go unnoticed.
@@ -77,6 +86,7 @@ are reported as errors, so typos don't go unnoticed.
 | `Y` | duplicate via the add screen, pre-filled (change the date or details, enter saves) |
 | `D` `x` | delete the selected event; repeating events ask: this occurrence or all |
 | `r` `ctrl+l` | reload |
+| `S` | sync now (runs vdirsyncer, then reloads) |
 | `?` · `q` | help · quit |
 
 ## Add screen

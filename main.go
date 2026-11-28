@@ -66,6 +66,8 @@ type model struct {
 	addSession bool            // started as `qkal add`: stays on the add screen
 	editing    *Event          // event being edited on the quickcal line, nil when adding
 	editFrom   string          // the quickcal text the edit started from
+	syncing    bool            // sync command running (syncer.go)
+	syncAgain  bool            // a write came in mid-sync: run once more
 	status     string
 	err        string
 }
@@ -300,9 +302,12 @@ func (m *model) periodBounds() (time.Time, time.Time) {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.mode == modeQuick && m.qa != nil {
-		if mm, ok := msg.(monthMsg); ok { // keep the calendar loading underneath
+		switch mm := msg.(type) {
+		case monthMsg: // keep the calendar loading underneath
 			m.applyMonth(mm)
 			return m, nil
+		case syncDoneMsg:
+			return m, m.syncDone(mm)
 		}
 		return m.updateQuick(msg)
 	}
@@ -341,7 +346,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.input.SetValue("")
 		}
 		cmd := m.reloadAll()
-		return m, tea.Batch(cmd, m.moveTo(msg.day))
+		return m, tea.Batch(cmd, m.moveTo(msg.day), m.syncAfterWrite())
+	case syncDoneMsg:
+		return m, m.syncDone(msg)
 	case execDoneMsg:
 		if msg.err != nil {
 			m.err = msg.err.Error()
@@ -541,6 +548,12 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "r", "ctrl+l":
 		m.status = "reloading…"
 		return m, m.reloadAll()
+	case "S": // sync now (vdirsyncer), then reload
+		cmd := m.startSync(true)
+		if cmd != nil || m.syncing {
+			m.status = "syncing…"
+		}
+		return m, cmd
 	}
 	m.count = ""
 	return m, nil
@@ -747,7 +760,9 @@ func main() {
 	detectTheme()
 	m := newModel(v, start)
 	m.cur = start
-	if _, err := tea.NewProgram(m, tea.WithAltScreen()).Run(); err != nil {
+	_, err := tea.NewProgram(m, tea.WithAltScreen()).Run()
+	waitSyncs()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

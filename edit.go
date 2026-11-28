@@ -126,12 +126,12 @@ func (m model) updateQuick(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case quickadd.SavedMsg:
 		if m.addSession && m.qaVerb == "added" { // `qkal add`: stay for the next one
 			m.qa.Reset("✓ added '" + msg.Ev.Title + "' · " + msg.Ev.StartDate.Format("Mon Jan 2") + " · " + msg.Ev.Calendar)
-			return m, m.reloadAll()
+			return m, tea.Batch(m.reloadAll(), m.syncAfterWrite())
 		}
 		m.mode, m.qa = modeNormal, nil
 		m.status = m.qaVerb + ": " + msg.Ev.Title
 		cmd := m.reloadAll()
-		return m, tea.Batch(cmd, m.moveTo(msg.Ev.StartDate))
+		return m, tea.Batch(cmd, m.moveTo(msg.Ev.StartDate), m.syncAfterWrite())
 	case quickadd.CancelMsg:
 		if m.addSession && m.qaVerb == "added" {
 			return m, tea.Quit

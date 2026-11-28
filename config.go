@@ -58,6 +58,9 @@ type khalConfig struct {
 	info       map[string]calInfo
 	defaultCal string
 	firstDay   time.Weekday
+
+	syncCmd     *string // sync_command; nil: vdirsyncer if installed (syncer.go)
+	syncOnWrite bool    // sync_on_write: sync after each add/edit/delete
 }
 
 func fileExists(p string) bool {
@@ -112,7 +115,7 @@ func loadConfig() khalConfig {
 
 // loadKhal reads khal's INI-style config.
 func loadKhal(path string) (khalConfig, map[string]string) {
-	c := khalConfig{firstDay: time.Monday, info: map[string]calInfo{}}
+	c := khalConfig{firstDay: time.Monday, info: map[string]calInfo{}, syncOnWrite: true}
 	colors := map[string]string{}
 	f, err := os.Open(path)
 	if err != nil {

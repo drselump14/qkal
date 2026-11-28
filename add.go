@@ -42,6 +42,11 @@ func runAdd(args []string) {
 					fmt.Fprintln(os.Stderr, "qkal:", err)
 					os.Exit(1)
 				}
+				if c := m.cfg.syncCommand(); c != "" && m.cfg.syncOnWrite {
+					if err := runSync(c); err != nil {
+						fmt.Fprintln(os.Stderr, "qkal: created, but", err)
+					}
+				}
 			}
 			return
 		case "-h", "--help":
@@ -54,7 +59,9 @@ func runAdd(args []string) {
 	// the whole app, starting on the add screen: ctrl+o shows the calendar
 	m.addSession = true
 	m, _ = m.openQuick(quickadd.Options{}, "added")
-	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithReportFocus()).Run(); err != nil {
+	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithReportFocus()).Run()
+	waitSyncs()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
