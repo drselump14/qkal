@@ -78,6 +78,7 @@ are reported as errors, so typos don't go unnoticed.
 | `ctrl+e` `ctrl+y` `ctrl+d` `ctrl+u` | scroll the timeline |
 | `<count>` | repeat a motion: `3l`, `2L` |
 | `enter` | open the selected event (month view with no event: open the day) |
+| `/` | search events (see below); `/` again reopens the last results |
 | `n` `A` | new event on the add screen (cursor day; enter saves, `ctrl+q` or `esc esc` goes back) |
 | `ctrl+o` | switch between the calendar and the add/edit screen; the draft is kept (works in `qkal add` too) |
 | `o` `i` | one-line quick add at the bottom (`ctrl+t` cycles calendar, `esc` cancels) |
@@ -88,6 +89,19 @@ are reported as errors, so typos don't go unnoticed.
 | `r` `ctrl+l` | reload |
 | `S` | sync now (runs vdirsyncer, then reloads) |
 | `?` · `q` | help · quit |
+
+## Search
+
+`/` lists events from two years back to two years ahead (`ctrl+b` widens the past: 5 years,
+10 years, everything, then back to 2), every occurrence of repeating ones
+included. Search is local and fuzzy: every word you type has to match the title, place, calendar
+or notes, either exactly, with a typo or two (`dentsit`, `jakrta`), or as letters in order in the
+title (`dnr` → dinner). Results are in date order and the cursor starts on the next upcoming match; when some events
+match well, loose matches (letters in order, typos in notes) are left out.
+An empty query lists what's coming up.
+
+`↑` `↓` `ctrl+n` `ctrl+p` move, `ctrl+d` `ctrl+u` page, `enter` jumps to the event and selects it,
+`esc` clears the query, then closes.
 
 ## Add screen
 

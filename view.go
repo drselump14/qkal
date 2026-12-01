@@ -73,6 +73,8 @@ func (m model) View() string {
 		body = lipgloss.Place(m.w, m.bodyH(), lipgloss.Center, lipgloss.Center, m.detailBox())
 	case modeHelp:
 		body = lipgloss.Place(m.w, m.bodyH(), lipgloss.Center, lipgloss.Center, helpBox())
+	case modeSearch:
+		body = m.searchView()
 	}
 	lines := strings.Split(body, "\n")
 	for len(lines) < m.bodyH() {
@@ -134,12 +136,14 @@ func (m model) footer() string {
 	switch {
 	case m.mode == modeConfirm:
 		line = stErr.Render(m.confirmText())
+	case m.mode == modeSearch:
+		line = stDim.Render(" type to filter (fuzzy, typos ok) · ↑↓ ctrl+n/p move · ctrl+d/u page · ctrl+b search further back · ⏎ jump · esc clear/close")
 	case m.err != "":
 		line = stErr.Render(" " + m.err)
 	case m.status != "":
 		line = " " + m.status
 	default:
-		line = stDim.Render(" hjkl move · H/L period · t today · d/w/m/a view · n new · e edit · D delete · ⏎ open · ? help · q quit")
+		line = stDim.Render(" hjkl move · H/L period · t today · d/w/m/a view · n new · e edit · D delete · / search · ⏎ open · ? help · q quit")
 	}
 	if m.count != "" || m.pending != "" {
 		line += stAccent.Render("  " + m.count + m.pending)
@@ -803,6 +807,7 @@ func helpBox() string {
 		{"ctrl+e/y ctrl+d/u", "scroll the timeline"},
 		{"<count>", "prefix a motion, e.g. 3l, 2L"},
 		{"⏎", "open selected event"},
+		{"/", "search events (fuzzy, local)"},
 		{"n A", "new event on the add screen"},
 		{"ctrl+o", "toggle calendar / add screen (keeps the draft)"},
 		{"o i", "one-line quick add on the cursor day"},

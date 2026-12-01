@@ -36,6 +36,7 @@ const (
 	modeHelp
 	modeConfirm
 	modeQuick // quickadd screen (n / e)
+	modeSearch
 )
 
 type model struct {
@@ -66,6 +67,8 @@ type model struct {
 	addSession bool            // started as `qkal add`: stays on the add screen
 	editing    *Event          // event being edited on the quickcal line, nil when adding
 	editFrom   string          // the quickcal text the edit started from
+	srch       *search         // `/` search state, kept between opens
+	focus      *Event          // search hit to select once its month is loaded
 	syncing    bool            // sync command running (syncer.go)
 	syncAgain  bool            // a write came in mid-sync: run once more
 	status     string
@@ -327,6 +330,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if wasEmpty && m.sel < 0 {
 			m.selectDefault()
 		}
+		m.applyFocus()
 		return m, nil
 	case writeDoneMsg:
 		if msg.err != nil {
@@ -361,6 +365,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateAdd(msg)
 		case modeConfirm:
 			return m.updateConfirm(msg)
+		case modeSearch:
+			return m.updateSearch(msg)
 		case modeDetail, modeHelp:
 			switch msg.String() {
 			case "ctrl+c":
@@ -386,6 +392,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return next, tea.Batch(cmds...)
 		}
 		return m.updateNormal(msg)
+	}
+	if m.mode == modeSearch && m.srch != nil {
+		var cmd tea.Cmd
+		m.srch.input, cmd = m.srch.input.Update(msg)
+		return m, cmd
 	}
 	return m, nil
 }
@@ -545,6 +556,8 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.mode = modeConfirm
+	case "/":
+		return m.openSearch()
 	case "r", "ctrl+l":
 		m.status = "reloading…"
 		return m, m.reloadAll()
