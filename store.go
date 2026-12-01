@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -24,11 +25,15 @@ type occurrence struct {
 	allDay     bool
 	title      string
 	loc, desc  string
-	color      string // "#rrggbb", from the event's own COLOR property
-	alarm      string // first reminder in quickcal form ("10m", "1h", "1d")
-	rule       string // raw RRULE of the series ("" for single events)
+	color      string   // "#rrggbb", from the event's own COLOR property
+	alarm      string   // first reminder in quickcal form ("10m", "1h", "1d")
+	rule       string   // raw RRULE of the series ("" for single events)
+	people     []person // attendees and organizer
+	online     string   // "zoom", "meet", "teams" or "online" when a call link is found
 	cancelled  bool
 }
+
+type person struct{ name, email string }
 
 type series struct {
 	uid       string
@@ -113,6 +118,7 @@ func (s *store) between(from, to time.Time) []Event {
 	for p, f := range s.files {
 		cal := s.cal[p]
 		color := s.cfg.info[cal].color
+		self := strings.ToLower(filepath.Base(s.cfg.info[cal].path)) // vdirsyncer names the folder after the account
 		for _, sr := range f.series {
 			for _, o := range sr.expand(lo, hi) {
 				col := color
@@ -121,7 +127,7 @@ func (s *store) between(from, to time.Time) []Event {
 				}
 				e := Event{Start: o.start, End: o.end, AllDay: o.allDay, Cal: cal, Color: col,
 					Title: o.title, Location: o.loc, Description: o.desc, UID: sr.uid, Repeat: sr.set != nil,
-					Alarm: o.alarm, Rule: sr.base.rule}
+					Alarm: o.alarm, Rule: sr.base.rule, People: peopleText(o.people, self), Online: o.online}
 				if e.AllDay {
 					e.End = e.End.AddDate(0, 0, -1) // inclusive, as the views expect
 					if e.End.Before(e.Start) {
@@ -283,6 +289,12 @@ func parseOcc(c *ical.Component, zones map[string]*time.Location, def occurrence
 	}
 	if c.Props.Get(ical.PropDescription) != nil {
 		o.desc = normKana(strings.TrimSpace(textProp(c, ical.PropDescription)))
+	}
+	if ps := parsePeople(c); len(ps) > 0 {
+		o.people = ps
+	}
+	if k := onlineKind(c, o); k != "" {
+		o.online = k
 	}
 	o.cancelled = strings.EqualFold(textProp(c, ical.PropStatus), "CANCELLED")
 	if a := firstAlarm(c); a != "" {
@@ -480,6 +492,79 @@ func normKana(s string) string {
 func isHalfKana(r rune) bool { return r >= 0xFF61 && r <= 0xFF9F }
 
 // firstAlarm returns the first VALARM's relative trigger in quickcal form.
+// parsePeople reads ORGANIZER and ATTENDEE (room resources left out).
+func parsePeople(c *ical.Component) []person {
+	var out []person
+	seen := map[string]bool{}
+	add := func(p ical.Prop) {
+		if strings.EqualFold(p.Params.Get(ical.ParamCalendarUserType), "RESOURCE") ||
+			strings.EqualFold(p.Params.Get(ical.ParamCalendarUserType), "ROOM") {
+			return
+		}
+		email := strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(p.Value, "mailto:"), "MAILTO:"))
+		name := oneLine(p.Params.Get(ical.ParamCommonName))
+		if name == email {
+			name = ""
+		}
+		key := email + "|" + name
+		if (email == "" && name == "") || seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, person{name: name, email: email})
+	}
+	if p := c.Props.Get(ical.PropOrganizer); p != nil {
+		add(*p)
+	}
+	for _, p := range c.Props.Values(ical.PropAttendee) {
+		add(p)
+	}
+	return out
+}
+
+// peopleText is the searchable form: names plus email user parts
+// ("taro.tanaka@x" -> "taro tanaka"), leaving out the calendar's own account.
+func peopleText(ps []person, self string) string {
+	var parts []string
+	for _, p := range ps {
+		if p.email != "" && p.email == self {
+			continue
+		}
+		if p.name != "" {
+			parts = append(parts, p.name)
+		}
+		if user, _, ok := strings.Cut(p.email, "@"); ok && !strings.HasSuffix(p.email, "calendar.google.com") {
+			parts = append(parts, strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(user))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+var reOnline = regexp.MustCompile(`(?i)zoom\.us/|meet\.google\.com/|teams\.microsoft\.com/|teams\.live\.com/|webex\.com/`)
+
+// onlineKind names the video service an event links to, searched in the
+// location, notes, URL and Google's conference properties.
+func onlineKind(c *ical.Component, o occurrence) string {
+	hay := o.loc + " " + o.desc
+	for _, name := range []string{ical.PropURL, ical.PropConference, "X-GOOGLE-CONFERENCE"} {
+		for _, p := range c.Props.Values(name) {
+			hay += " " + p.Value
+		}
+	}
+	m := strings.ToLower(reOnline.FindString(hay))
+	switch {
+	case m == "":
+		return ""
+	case strings.HasPrefix(m, "zoom"):
+		return "zoom"
+	case strings.HasPrefix(m, "meet"):
+		return "meet"
+	case strings.HasPrefix(m, "teams"):
+		return "teams"
+	}
+	return "online"
+}
+
 func firstAlarm(c *ical.Component) string {
 	for _, k := range c.Children {
 		if k.Name != ical.CompAlarm {

@@ -94,11 +94,17 @@ are reported as errors, so typos don't go unnoticed.
 
 `/` lists events from two years back to two years ahead (`ctrl+b` widens the past: 5 years,
 10 years, everything, then back to 2), every occurrence of repeating ones
-included. Search is local and fuzzy: every word you type has to match the title, place, calendar
-or notes, either exactly, with a typo or two (`dentsit`, `jakrta`), or as letters in order in the
+included. Search is local and fuzzy: every word you type has to match the title, attendees
+(names or email user parts), place, calendar, notes or call link (`zoom`, `meet`, `online`), either exactly, with a typo or two (`dentsit`, `jakrta`), or as letters in order in the
 title (`dnr` → dinner). Results are in date order and the cursor starts on the next upcoming match; when some events
 match well, loose matches (letters in order, typos in notes) are left out.
 An empty query lists what's coming up.
+
+A date phrase narrows the search to its range, even beyond the two-year window, and shows next to
+the count: `today`, `next week`, `last month`, `this year`, `march`, `may 2025`, `2025`,
+`2026-03`, `2026-03-05`, in Indonesian (`besok`, `minggu depan`, `bulan lalu`) or Japanese (`先週`,
+`来月`, `3月`, `2025年`). Filler words drop out, so `meeting with tanaka last month` looks for
+`meeting` and `tanaka` in last month; a date phrase alone lists the whole range.
 
 `↑` `↓` `ctrl+n` `ctrl+p` move, `ctrl+d` `ctrl+u` page, `enter` jumps to the event and selects it,
 `esc` clears the query, then closes.

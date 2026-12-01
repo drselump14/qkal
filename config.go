@@ -24,6 +24,8 @@ type Event struct {
 	Repeat      bool
 	Rule        string // raw RRULE of the series, "" for single events
 	Alarm       string // first reminder, quickcal form ("10m")
+	People      string // attendees/organizer as searchable text, own account left out
+	Online      string // "zoom", "meet", "teams", "online" or ""
 }
 
 func (e Event) key() string {

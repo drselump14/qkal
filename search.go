@@ -29,12 +29,14 @@ type search struct {
 	cursor int
 	offset int
 	back   int // index into searchBacks
+	st     *store
+	q      query // the parsed input
 }
 
 func newSearch() *search {
 	ti := textinput.New()
 	ti.Prompt = "/ "
-	ti.Placeholder = "search titles, places, notes… (typos ok)"
+	ti.Placeholder = "titles, people, places, notes, dates (\"with tanaka last month\")…"
 	ti.CharLimit = 200
 	return &search{input: ti}
 }
@@ -55,6 +57,7 @@ func (m model) openSearch() (model, tea.Cmd) {
 
 // load reads every occurrence in the current window.
 func (s *search) load(st *store) {
+	s.st = st
 	td := today()
 	s.all = st.between(td.AddDate(-searchBacks[s.back], 0, 0), td.AddDate(searchAhead, 0, 0))
 	sortByDate(s.all)
@@ -67,14 +70,39 @@ func (s *search) backLabel() string {
 	return fmt.Sprintf("past %dy", searchBacks[s.back])
 }
 
+// refilter parses the input (see query.go): a date phrase narrows the events
+// to its range, read straight from the store so it may lie outside the
+// default window; with only a date phrase, every event in the range is listed.
 func (s *search) refilter() {
-	s.shown = rankLocal(s.all, s.input.Value(), time.Now())
+	var first time.Weekday = time.Monday
+	if s.st != nil {
+		first = s.st.cfg.firstDay
+	}
+	s.q = parseQuery(s.input.Value(), today(), first)
+	evs := s.all
+	if s.q.ranged() && s.st != nil {
+		evs = s.st.between(s.q.lo, s.q.hi)
+	}
+	if s.q.ranged() && len(s.q.words) == 0 {
+		s.shown = evs
+		sortByDate(s.shown)
+	} else {
+		s.shown = rankLocal(evs, strings.Join(s.q.words, " "), time.Now())
+	}
 	if s.cursor >= len(s.shown) {
 		s.cursor = max(0, len(s.shown)-1)
 	}
 }
 
 func searchKey(s string) string { return strings.ToLower(normKana(s)) }
+
+// onlineText lets "online", "zoom", "video call" and "オンライン" find call links.
+func onlineText(kind string) string {
+	if kind == "" {
+		return ""
+	}
+	return kind + " online video call オンライン"
+}
 
 // field weights (percent): a title hit counts most
 var searchFields = []struct {
@@ -84,6 +112,8 @@ var searchFields = []struct {
 }{
 	{func(e Event) string { return e.Title }, 100, true},
 	{func(e Event) string { return e.Location }, 50, false},
+	{func(e Event) string { return e.People }, 90, false},
+	{func(e Event) string { return onlineText(e.Online) }, 60, false},
 	{func(e Event) string { return e.Cal }, 40, true},
 	{func(e Event) string { return e.Description }, 30, false},
 }
@@ -104,8 +134,8 @@ func rankLocal(all []Event, q string, now time.Time) []Event {
 		return out
 	}
 	var strong, weak []Event
+	keys := make([]string, len(searchFields))
 	for _, e := range all {
-		var keys [4]string
 		for i, f := range searchFields {
 			keys[i] = searchKey(f.get(e))
 		}
@@ -358,6 +388,9 @@ func (m model) searchRows() int { return max(1, m.bodyH()-2) }
 func (m model) searchView() string {
 	s := m.srch
 	count := stDim.Render(fmt.Sprintf("  %d · %s (ctrl+b wider)", len(s.shown), s.backLabel()))
+	if s.q.ranged() {
+		count = stDim.Render(fmt.Sprintf("  %d · ", len(s.shown))) + stAccent.Render(s.q.label)
+	}
 	lines := []string{fit(" "+s.input.View()+count, m.w), stDim.Render(strings.Repeat("─", m.w))}
 
 	rows := m.searchRows()
@@ -391,6 +424,9 @@ func (m model) searchView() string {
 		extra := ""
 		if e.Location != "" {
 			extra += "  @ " + oneLine(e.Location)
+		}
+		if e.Online != "" {
+			extra += "  ⧉ " + e.Online
 		}
 		extra += "  /" + e.Cal
 		if i == s.cursor {
