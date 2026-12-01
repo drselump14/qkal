@@ -55,3 +55,18 @@ func TestApplyAI(t *testing.T) {
 		t.Error("bad date should error")
 	}
 }
+
+// Typing never sends anything: a likely miss only shows the ctrl+a hint.
+func TestAIManualOnly(t *testing.T) {
+	now := time.Date(2026, 11, 23, 8, 42, 0, 0, time.Local)
+	in := "明日15時 歯医者"
+	m := &Model{aiOn: true, aiCache: map[string]*aiResult{}}
+	m.input.SetValue(in)
+	m.ev = parse.Parse(in, nil, "personal", now)
+	if cmd := m.maybeAI(false); cmd != nil || m.aiState != "hint" {
+		t.Fatalf("auto: cmd=%v state=%q, want no cmd and a hint", cmd != nil, m.aiState)
+	}
+	if cmd := m.maybeAI(true); cmd == nil || m.aiState != "asking" {
+		t.Fatalf("ctrl+a: cmd=%v state=%q, want a call", cmd != nil, m.aiState)
+	}
+}

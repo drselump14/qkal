@@ -59,11 +59,6 @@ type savedMsg struct {
 	err error
 }
 
-type aiTickMsg struct {
-	seq  int
-	text string
-}
-
 type aiMsg struct {
 	text string
 	res  *aiResult
@@ -95,7 +90,6 @@ type Model struct {
 	dayCache map[string][]Event
 	status   string
 	aiOn     bool
-	aiSeq    int
 	aiState  string
 	aiCache  map[string]*aiResult
 	confirm  bool
@@ -196,7 +190,9 @@ func runAI(text string) tea.Cmd {
 	}
 }
 
-// maybeAI applies a cached AI result, or schedules aichat when needed.
+// maybeAI applies a cached AI result; otherwise it asks aichat only when
+// forced (ctrl+a). Without ctrl+a nothing is sent: when the regex result
+// looks incomplete it just shows a hint.
 func (m *Model) maybeAI(force bool) tea.Cmd {
 	if !m.aiOn || m.ev == nil {
 		return nil
@@ -213,14 +209,12 @@ func (m *Model) maybeAI(force bool) tea.Cmd {
 		m.useAI(r)
 		return nil
 	}
-	m.aiSeq++
-	if force {
-		m.aiState = "asking"
-		return runAI(key)
+	if !force {
+		m.aiState = "hint"
+		return nil
 	}
-	m.aiState = "waiting"
-	seq := m.aiSeq
-	return tea.Tick(aiDebounce, func(time.Time) tea.Msg { return aiTickMsg{seq, key} })
+	m.aiState = "asking"
+	return runAI(key)
 }
 
 func (m *Model) useAI(r *aiResult) {
@@ -259,13 +253,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.FocusMsg: // back from another window: events may have changed
 		m.refresh()
 		return m, nil
-
-	case aiTickMsg:
-		if msg.seq != m.aiSeq || m.aiState != "waiting" {
-			return m, nil
-		}
-		m.aiState = "asking"
-		return m, runAI(msg.text)
 
 	case aiMsg:
 		current := m.ev != nil && aiInput(m.input.Value()) == msg.text
@@ -314,7 +301,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = yellow.Render("nothing to save")
 			case m.ev.Title == "":
 				m.status = red.Render("need a title")
-			case (m.aiState == "waiting" || m.aiState == "asking") && !m.confirm:
+			case m.aiState == "asking" && !m.confirm:
 				m.confirm = true
 				m.status = yellow.Render("aichat still parsing… enter again to save as shown")
 			default:
@@ -538,8 +525,11 @@ func (m *Model) previewText(W int) string {
 	case "":
 	case "done":
 		b.WriteString(magenta.Render("✨ parsed by aichat") + "\n")
-	case "waiting", "asking":
-		b.WriteString(dim.Render("✨ asking aichat…") + "\n")
+	case "hint":
+		sent, _ := aiSent(aiInput(m.input.Value()))
+		b.WriteString(fit(dim.Render("✨ ctrl+a sends “"+sent+"” to "+aiTarget()), W-4) + "\n")
+	case "asking":
+		b.WriteString(dim.Render("✨ asking "+aiTarget()+"…") + "\n")
 	default:
 		b.WriteString(fit(yellow.Render("✨ "+m.aiState), W-4) + "\n")
 	}

@@ -115,9 +115,12 @@ the count: `today`, `next week`, `last month`, `this year`, `march`, `may 2025`,
 preview, conflicts, the month and the day's events. Syntax: `Lunch with Ana 12:30 for 90m at
 Sushiro /work`, `Vacation dec 24 - dec 28`, `Gym every mon 7pm until 2027-03-01`, `remind 15m`,
 `:: notes`. The input has vi keys (`esc` normal mode, motions, `d`/`c`/`y`, counts, `u`/`ctrl+r`),
-`ctrl+t` cycles the calendar and `ctrl+a` forces the AI parse (aichat; it kicks in by itself for
-non-English text). Inside qkal, dates count from the cursor day: `3pm` lands on that day and
-`tomorrow` means the day after it.
+`ctrl+t` cycles the calendar and `ctrl+a` sends the text to the AI parser (aichat). Nothing is
+sent by itself: when the regex parser likely missed something (e.g. non-English text) a hint
+shows exactly what `ctrl+a` would send, and to which model. Only date/time words go out as typed;
+every other word is sent as a placeholder (X1, X2…) and put back locally, so names, places and
+topics stay on the machine (`QUICKCAL_AI_MASK=off` sends the text as typed). Inside qkal, dates
+count from the cursor day: `3pm` lands on that day and `tomorrow` means the day after it.
 
 ## Reading, creating and editing
 
