@@ -29,7 +29,7 @@ func writeCmd(what string, day time.Time, reopen bool, fn func() error) tea.Cmd 
 // quickText renders an event in quickcal syntax.
 func quickText(e Event) string {
 	var b strings.Builder
-	b.WriteString(e.Title)
+	b.WriteString(parse.Quote(e.Title)) // quoted when it holds date words etc.
 	switch {
 	case e.AllDay:
 		b.WriteString(" " + e.Start.Format("2006-01-02"))
@@ -48,7 +48,7 @@ func quickText(e Event) string {
 		b.WriteString(" remind " + e.Alarm)
 	}
 	if e.Location != "" {
-		b.WriteString(" @ " + e.Location)
+		b.WriteString(" @ " + parse.QuotePlace(e.Location))
 	}
 	b.WriteString(" /" + e.Cal)
 	// notes on one line: line breaks shown as " ⏎ " (turned back on save)

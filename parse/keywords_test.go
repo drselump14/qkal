@@ -28,8 +28,9 @@ func TestKeywordsParse(t *testing.T) {
 		{"毎週火曜 19時 ヨガ", "2026-12-08", "19:00", "-", "ヨガ", "", "weekly"},
 		{"午後3時半 打ち合わせ", "2026-12-02", "15:30", "-", "打ち合わせ", "", ""},
 		{"jam 10 sampai jam 12 workshop besok", "2026-12-03", "10:00", "12:00", "workshop", "", ""},
-		// left alone: an ISO date means qkal's own edit text, so 月曜 stays in the title
-		{"月曜会 2026-12-09 10:00-11:00", "2026-12-09", "10:00", "11:00", "月曜会", "", ""},
+		// quoted text is literal; ISO dates mix with keywords
+		{"「月曜会」 2026-12-09 10:00-11:00", "2026-12-09", "10:00", "11:00", "月曜会", "", ""},
+		{"2026-12-09 15時 歯医者", "2026-12-09", "15:00", "-", "歯医者", "", ""},
 		// whole words only
 		{"Lusaka trip tomorrow", "2026-12-03", "-", "-", "Lusaka trip", "", ""},
 	}

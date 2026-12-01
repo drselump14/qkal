@@ -135,8 +135,10 @@ before parsing. Add your own, or turn a built-in one off, in `config.toml`:
 "lusa"          = ""            # "" turns a built-in keyword off
 ```
 
-Longer phrases win over shorter ones, latin words match whole words only, and text that already
-has a `YYYY-MM-DD` date (as when editing an event) is left as it is.
+Longer phrases win over shorter ones and latin words match whole words only. Quoted text is
+always literal, in quick add and edit alike: `"Friday drinks" tomorrow 7pm` or `「月曜会」 来週`
+keep the date words in the title. When you edit an event, qkal quotes its title and place for you
+if they contain such words.
 
 ## Reading, creating and editing
 

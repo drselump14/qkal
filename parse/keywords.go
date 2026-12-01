@@ -8,10 +8,12 @@ package parse
 //	"pekan depan"   = "next week"
 //	"jam {h} subuh" = "{h}am"
 //
-// {name} matches a number and is copied into the replacement. Longer
+// {name} matches a number (1-3 digits; {y} 4 digits) and is copied into the
+// replacement. Longer
 // patterns win ("minggu depan" before "minggu"); latin patterns match whole
 // words only, case-insensitively; Japanese ones match anywhere. An empty
-// replacement disables a built-in entry.
+// replacement disables a built-in entry. Quoted text is never rewritten
+// (quote.go), which is how qkal keeps titles like "月曜会" when editing.
 
 import (
 	"fmt"
@@ -131,7 +133,11 @@ func compileKeyword(pat, repl string) (keyword, error) {
 			return keyword{}, fmt.Errorf("keyword %q: {%s} used twice", pat, name)
 		}
 		vars[name] = len(vars) + 1
-		re.WriteString(`(\d{1,4})`)
+		if name == "y" { // a year; every other number is short, so "jam 2026-12" is no time
+			re.WriteString(`(\d{4})`)
+		} else {
+			re.WriteString(`(\d{1,3})`)
+		}
 		last = m[1]
 	}
 	re.WriteString(spaced(regexp.QuoteMeta(p[last:])))
@@ -175,16 +181,9 @@ func isLatin(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '\'' || b == '/' || b == '.' || b == '-'
 }
 
-var reISODate = regexp.MustCompile(`\b\d{4}-\d{1,2}-\d{1,2}\b`)
-
 // Translate rewrites keyword phrases into English ones, each padded with
-// spaces. It leaves text that already has an ISO date alone: that is how
-// qkal writes an existing event out for editing, and a title like
-// "月曜会" must not turn into a date. ok reports whether anything changed.
+// spaces; ok reports whether anything changed.
 func Translate(s string) (string, bool) {
-	if reISODate.MatchString(s) {
-		return s, false
-	}
 	kwMu.RLock()
 	rules := kwRules
 	kwMu.RUnlock()

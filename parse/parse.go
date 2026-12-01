@@ -404,8 +404,9 @@ func Parse(input string, calendars []string, defaultCal string, now time.Time) *
 	today := midnight(now)
 	ev := &Event{Calendar: defaultCal, StartMin: -1, EndMin: -1}
 
+	input, lits := protectQuotes(input) // "quoted text" is literal (quote.go)
 	if i := strings.Index(input, "::"); i >= 0 {
-		ev.Description = strings.TrimSpace(input[i+2:])
+		ev.Description = strings.TrimSpace(restoreQuotes(input[i+2:], lits, true))
 		input = input[:i]
 	}
 	input, _ = Translate(input) // Japanese/Indonesian/config keywords -> English (keywords.go)
@@ -586,11 +587,11 @@ func Parse(input string, calendars []string, defaultCal string, now time.Time) *
 	// location: "at X" / "@X" on the remainder (X must not start with a digit)
 	rest := strings.TrimSpace(reSpaces.ReplaceAllString(w.s, " "))
 	if idx := reLocation.FindStringSubmatchIndex(rest); idx != nil {
-		ev.Location = strings.Trim(rest[idx[2]:idx[3]], " ,.-")
+		ev.Location = strings.TrimSpace(restoreQuotes(strings.Trim(rest[idx[2]:idx[3]], " ,.-"), lits, false))
 		rest = strings.TrimSpace(rest[:idx[0]])
 	}
 
-	ev.Title = strings.Trim(reTitleTrim.ReplaceAllString(rest, ""), " ,-")
+	ev.Title = strings.TrimSpace(restoreQuotes(strings.Trim(reTitleTrim.ReplaceAllString(rest, ""), " ,-"), lits, false))
 	if ev.Title == "" {
 		ev.Notes = append(ev.Notes, "no title")
 	}
