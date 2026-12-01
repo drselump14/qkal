@@ -143,6 +143,7 @@ var dateP = `(?:` + strings.Join([]string{
 	monP + `\.?\s+\d{1,2}` + ordP + `(?:,?\s+\d{4})?`,
 	`day\s+after\s+tomorrow`,
 	`today|tonight|tomorrow|tmrw?|tomorow|yesterday`,
+	`next\s+week\s+` + wdP,
 	`(?:next|this)\s+` + wdP,
 	wdP,
 	`next\s+week|next\s+month|(?:this\s+)?weekend`,
@@ -175,13 +176,14 @@ var (
 	reMerAny    = re(`(am|pm|a|p|noon|midnight)\s*$`)
 	reTime      = re(`^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$`)
 
-	reISO    = re(`^(\d{4})-(\d{1,2})-(\d{1,2})$`)
-	reMDY    = re(`^(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?$`)
-	reDMon   = re(`^(\d{1,2})` + ordP + ` (` + monP + `)(?:,? (\d{4}))?$`)
-	reMonD   = re(`^(` + monP + `)\.? (\d{1,2})` + ordP + `(?:,? (\d{4}))?$`)
-	reRelWd  = re(`^(next|this) (` + wdP + `)$`)
-	reInN    = re(`^in (\w+) (day|week|month)s?$`)
-	reTheNth = re(`^(?:on )?the (\d{1,2})(?:st|nd|rd|th)$`)
+	reISO      = re(`^(\d{4})-(\d{1,2})-(\d{1,2})$`)
+	reMDY      = re(`^(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?$`)
+	reDMon     = re(`^(\d{1,2})` + ordP + ` (` + monP + `)(?:,? (\d{4}))?$`)
+	reMonD     = re(`^(` + monP + `)\.? (\d{1,2})` + ordP + `(?:,? (\d{4}))?$`)
+	reRelWd    = re(`^(next|this) (` + wdP + `)$`)
+	reNextWkWd = re(`^next week (` + wdP + `)$`)
+	reInN      = re(`^in (\w+) (day|week|month)s?$`)
+	reTheNth   = re(`^(?:on )?the (\d{1,2})(?:st|nd|rd|th)$`)
 )
 
 // ------------------------------------------------------------------ helpers
@@ -297,6 +299,10 @@ func ParseDate(phrase string, today time.Time) (time.Time, bool) {
 	case "weekend", "this weekend":
 		return nextWeekday(today, time.Saturday, true), true
 	}
+	if m := reNextWkWd.FindStringSubmatch(p); m != nil { // that day in next week (weeks start Monday)
+		mon := nextWeekday(today, time.Monday, false)
+		return mon.AddDate(0, 0, (int(weekdays[m[1]])-int(time.Monday)+7)%7), true
+	}
 	if m := reRelWd.FindStringSubmatch(p); m != nil {
 		return nextWeekday(today, weekdays[m[2]], m[1] == "this"), true
 	}
@@ -402,6 +408,7 @@ func Parse(input string, calendars []string, defaultCal string, now time.Time) *
 		ev.Description = strings.TrimSpace(input[i+2:])
 		input = input[:i]
 	}
+	input, _ = Translate(input) // Japanese/Indonesian/config keywords -> English (keywords.go)
 	w := &text{" " + input + " "}
 
 	// calendar: /name or #name -> exact, prefix, substring

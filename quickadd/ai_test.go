@@ -13,8 +13,10 @@ func TestNeedsAI(t *testing.T) {
 		"Lunch with Ana at Sushiro tomorrow 12:30 /work": false, // regex handles it
 		"Dentist next fri 3pm remind 30m":                false,
 		"Report due friday":                              false,
-		"明日15時 歯医者":                                      true,  // Japanese
-		"Rapat besok jam 3 sore":                         true,  // Indonesian words
+		"明日15時 歯医者":                                      false, // Japanese keywords
+		"Rapat besok jam 3 sore":                         false, // Indonesian keywords
+		"歯医者の予約":                                         true,  // Japanese, no date word known
+		"Rapat nanti":                                    true,  // Indonesian word the keywords lack
 		"Coffee 1530":                                    true,  // leftover number
 		"Gym tomorrow 7pm :: 明日のメモ":                      false, // description is never sent
 		"standup /personal-school":                       false,
@@ -59,7 +61,7 @@ func TestApplyAI(t *testing.T) {
 // Typing never sends anything: a likely miss only shows the ctrl+a hint.
 func TestAIManualOnly(t *testing.T) {
 	now := time.Date(2026, 11, 23, 8, 42, 0, 0, time.Local)
-	in := "明日15時 歯医者"
+	in := "歯医者の予約 X社"
 	m := &Model{aiOn: true, aiCache: map[string]*aiResult{}}
 	m.input.SetValue(in)
 	m.ev = parse.Parse(in, nil, "personal", now)

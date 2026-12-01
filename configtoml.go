@@ -19,6 +19,13 @@ package main
 //	sync_command  = "vdirsyncer sync"   # default: vdirsyncer if installed; "" = off
 //	sync_on_write = true                # sync after each add/edit/delete
 //
+//	[keywords]                          # extra date/time words for quick add
+//	"pekan depan"   = "next week"       # -> an English phrase qkal knows
+//	"jam {h} subuh" = "{h}am"           # {name} = a number, copied over
+//	"lusa"          = ""                # "" turns a built-in one off
+//
+// Built-in Japanese and Indonesian keywords: parse/keywords.go.
+//
 // `qkal config init` writes one from khal's config.
 
 import (
@@ -30,14 +37,16 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/drselump14/qkal/parse"
 )
 
 type tomlConfig struct {
-	DefaultCalendar string         `toml:"default_calendar"`
-	FirstWeekday    string         `toml:"first_weekday"`
-	SyncCommand     *string        `toml:"sync_command,omitempty"`
-	SyncOnWrite     *bool          `toml:"sync_on_write,omitempty"`
-	Calendars       []tomlCalendar `toml:"calendars"`
+	DefaultCalendar string            `toml:"default_calendar"`
+	FirstWeekday    string            `toml:"first_weekday"`
+	SyncCommand     *string           `toml:"sync_command,omitempty"`
+	SyncOnWrite     *bool             `toml:"sync_on_write,omitempty"`
+	Calendars       []tomlCalendar    `toml:"calendars"`
+	Keywords        map[string]string `toml:"keywords,omitempty"`
 }
 
 type tomlCalendar struct {
@@ -74,6 +83,9 @@ func loadTOML(path string) (khalConfig, map[string]string, error) {
 		c.cals = append(c.cals, cal.Name)
 		c.info[cal.Name] = calInfo{name: cal.Name, path: expandPath(cal.Path, home), readonly: cal.Readonly}
 		colors[cal.Name] = cal.Color
+	}
+	if err := parse.SetKeywords(t.Keywords); err != nil {
+		return c, colors, fmt.Errorf("%s: %w", path, err)
 	}
 	c.defaultCal = t.DefaultCalendar
 	c.syncCmd = t.SyncCommand

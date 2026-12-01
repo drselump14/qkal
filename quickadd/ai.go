@@ -72,9 +72,13 @@ func needsAI(raw string, ev *parse.Event) bool {
 	if text == "" || ev == nil {
 		return false
 	}
-	for _, r := range text {
-		if r > unicode.MaxASCII && unicode.IsLetter(r) { // CJK, accented, …
-			return true
+	// non-English text with no known date keyword (parse/keywords.go): the
+	// regex parser saw nothing it understands
+	if _, known := parse.Translate(text); !known {
+		for _, r := range text {
+			if r > unicode.MaxASCII && unicode.IsLetter(r) { // CJK, accented, …
+				return true
+			}
 		}
 	}
 	return reDigit.MatchString(ev.Title) || reIDWords.MatchString(ev.Title)

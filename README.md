@@ -122,6 +122,22 @@ every other word is sent as a placeholder (X1, X2…) and put back locally, so n
 topics stay on the machine (`QUICKCAL_AI_MASK=off` sends the text as typed). Inside qkal, dates
 count from the cursor day: `3pm` lands on that day and `tomorrow` means the day after it.
 
+Japanese and Indonesian date words work too, without the AI: `明日15時 歯医者`,
+`来週金曜 14時から16時 定例会議`, `3日後`, `毎週火曜 19時`, `Rapat besok jam 3 sore`,
+`jumat minggu depan jam 10.30`, `lusa`. They are rewritten into the English phrases above
+before parsing. Add your own, or turn a built-in one off, in `config.toml`:
+
+```toml
+[keywords]
+"pekan depan"   = "next week"   # any phrase -> English qkal understands
+"jam {h} subuh" = "{h}am"       # {name} matches a number and is copied over
+"di"            = "at"          # "rapat di kantor" -> location "kantor"
+"lusa"          = ""            # "" turns a built-in keyword off
+```
+
+Longer phrases win over shorter ones, latin words match whole words only, and text that already
+has a `YYYY-MM-DD` date (as when editing an event) is left as it is.
+
 ## Reading, creating and editing
 
 qkal works on the `.ics` files directly. On start it parses every file in the calendar folders
