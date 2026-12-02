@@ -43,7 +43,11 @@ var (
 )
 
 // aiTarget names where ctrl+a sends the text.
-func aiTarget() string {
+func aiTarget() string { return AITarget() }
+
+// AITarget is aiTarget, exported for other ctrl+a fallbacks (searchai.go) to
+// show the same "sends to X" wording.
+func AITarget() string {
 	if m := os.Getenv("QUICKCAL_AI_MODEL"); m != "" {
 		return m
 	}

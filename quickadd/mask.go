@@ -21,7 +21,7 @@ import (
 // and grammar words
 var keepWords = toSet(`
 today tonight tomorrow tmr tmrw tomorow yesterday day days week weeks weekend month months year years
-next this last every daily weekly monthly yearly annually after before
+next this last every daily weekly monthly yearly annually after before since between past within ago
 mon monday tue tues tuesday wed weds wednesday thu thur thurs thursday fri friday sat saturday sun sunday
 jan january feb february mar march apr april may jun june jul july aug august sep sept september
 oct october nov november dec december
@@ -120,6 +120,17 @@ func classOf(r rune) runeClass {
 	}
 	return cOther
 }
+
+// MaskText and Masker let other packages (the ScaleDown search fallback,
+// scaledown.go) reuse this same allowlist masking.
+func MaskText(text string) (string, *Masker) {
+	s, mk := maskText(text)
+	return s, (*Masker)(mk)
+}
+
+type Masker masker
+
+func (mk *Masker) Restore(s string) string { return (*masker)(mk).restore(s) }
 
 // maskText returns the text to send and the masker that undoes it.
 func maskText(text string) (string, *masker) {

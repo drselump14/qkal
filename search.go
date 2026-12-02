@@ -31,6 +31,10 @@ type search struct {
 	back   int // index into searchBacks
 	st     *store
 	q      query // the parsed input
+
+	aiState       string                     // "", "hint", "asking", or an error (see searchai.go)
+	aiCache       map[string]*searchAIResult // raw input -> aichat's date-range answer for it
+	semanticCache map[string][]string        // raw input -> aichat's matching titles for it
 }
 
 func newSearch() *search {
@@ -38,7 +42,7 @@ func newSearch() *search {
 	ti.Prompt = "/ "
 	ti.Placeholder = "titles, people, places, notes, dates (\"with tanaka last month\")…"
 	ti.CharLimit = 200
-	return &search{input: ti}
+	return &search{input: ti, aiCache: map[string]*searchAIResult{}, semanticCache: map[string][]string{}}
 }
 
 // openSearch shows the search screen; the event list is rebuilt each time so
@@ -72,26 +76,129 @@ func (s *search) backLabel() string {
 
 // refilter parses the input (see query.go): a date phrase narrows the events
 // to its range, read straight from the store so it may lie outside the
-// default window; with only a date phrase, every event in the range is listed.
+// default window; with only a date phrase, every event in the range is
+// listed. A cached AI answer for this same text (ctrl+a, searchai.go) is
+// reapplied too - a cache lookup only, never a new request - so leaving the
+// search (enter) and reopening it (`/`) never throws the AI match away.
 func (s *search) refilter() {
 	var first time.Weekday = time.Monday
 	if s.st != nil {
 		first = s.st.cfg.firstDay
 	}
-	s.q = parseQuery(s.input.Value(), today(), first)
-	evs := s.all
-	if s.q.ranged() && s.st != nil {
-		evs = s.st.between(s.q.lo, s.q.hi)
+	raw := strings.TrimSpace(s.input.Value())
+	s.filterWith(parseQuery(s.input.Value(), today(), first))
+	switch {
+	case needsSearchAI(raw, s.q):
+		if r, ok := s.aiCache[raw]; ok {
+			s.applySearchAI(r)
+		}
+	case len(s.shown) == 0:
+		if titles, ok := s.semanticCache[raw]; ok {
+			s.applySemanticMatch(titles)
+		}
 	}
-	if s.q.ranged() && len(s.q.words) == 0 {
+	s.updateSearchAIHint()
+}
+
+// filterWith is refilter's second half, shared with the aichat result
+// (searchai.go's applySearchAI), which produces a query the same way.
+func (s *search) filterWith(q query) {
+	s.q = q
+	evs := s.all
+	if q.ranged() && s.st != nil {
+		evs = s.st.between(q.lo, q.hi)
+	}
+	if q.ranged() && len(q.words) == 0 {
 		s.shown = evs
 		sortByDate(s.shown)
 	} else {
-		s.shown = rankLocal(evs, strings.Join(s.q.words, " "), time.Now())
+		s.shown = rankLocal(evs, strings.Join(q.words, " "), time.Now())
 	}
 	if s.cursor >= len(s.shown) {
 		s.cursor = max(0, len(s.shown)-1)
 	}
+}
+
+// updateSearchAIHint shows (or clears) the ctrl+a hint; it never sends
+// anything itself, only triggerSearchAI (ctrl+a) does. Two different jobs
+// share the key: date wording query.go can't parse (masked, see
+// needsSearchAI), and a plain keyword search with no local hits at all,
+// where aichat is asked to match titles semantically ("dinner" -> "BBQ") -
+// that one sends the real titles, unmasked (see searchai.go).
+func (s *search) updateSearchAIHint() {
+	raw := strings.TrimSpace(s.input.Value())
+	if raw == "" || !searchAIEnabled() {
+		if s.aiState == "hint" {
+			s.aiState = ""
+		}
+		return
+	}
+	_, dateCached := s.aiCache[raw]
+	_, semCached := s.semanticCache[raw]
+	needsDate := needsSearchAI(raw, s.q)
+	noHits := len(s.shown) == 0
+	if (needsDate && !dateCached) || (noHits && !semCached) {
+		s.aiState = "hint"
+		return
+	}
+	if s.aiState == "hint" {
+		s.aiState = ""
+	}
+}
+
+// triggerSearchAI is ctrl+a: date wording goes to the date-range fallback
+// (masked); a plain keyword miss goes to the semantic title-match fallback
+// (unmasked titles) instead. Either reuses its cache for the same text.
+func (s *search) triggerSearchAI() tea.Cmd {
+	raw := strings.TrimSpace(s.input.Value())
+	if raw == "" || !searchAIEnabled() {
+		return nil
+	}
+	if needsSearchAI(raw, s.q) {
+		if r, ok := s.aiCache[raw]; ok {
+			s.applySearchAI(r)
+			return nil
+		}
+		s.aiState = "asking"
+		return runSearchAICmd(raw)
+	}
+	if titles, ok := s.semanticCache[raw]; ok {
+		s.applySemanticMatch(titles)
+		return nil
+	}
+	s.aiState = "asking"
+	return runSemanticCmd(raw, uniqueTitles(s.all, semanticTitleCap))
+}
+
+// applySearchAI overlays aichat's date-range result on the current results.
+func (s *search) applySearchAI(r *searchAIResult) {
+	s.filterWith(s.searchAIQuery(r))
+	s.aiState = "done"
+}
+
+// applySemanticMatch shows every occurrence whose title aichat judged a
+// semantic match, across the whole loaded window, in date order.
+func (s *search) applySemanticMatch(titles []string) {
+	if len(titles) == 0 {
+		s.aiState = "no match"
+		return
+	}
+	want := map[string]bool{}
+	for _, t := range titles {
+		want[t] = true
+	}
+	var out []Event
+	for _, e := range s.all {
+		if want[strings.TrimSpace(e.Title)] {
+			out = append(out, e)
+		}
+	}
+	sortByDate(out)
+	s.shown = out
+	if s.cursor >= len(s.shown) {
+		s.cursor = max(0, len(s.shown)-1)
+	}
+	s.aiState = "done"
 }
 
 func searchKey(s string) string { return strings.ToLower(normKana(s)) }
@@ -337,6 +444,8 @@ func (m model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "pgdown", "ctrl+d":
 		s.move(m.searchRows())
 		return m, nil
+	case "ctrl+a":
+		return m, s.triggerSearchAI()
 	}
 	before := s.input.Value()
 	var cmd tea.Cmd
@@ -385,17 +494,48 @@ func (m *model) applyFocus() {
 
 func (m model) searchRows() int { return max(1, m.bodyH()-2) }
 
+// searchView lays out the result list, and, past 90 columns, a right panel
+// (like the day view's) with the cursor row's full details - so checking an
+// event's notes or place never means leaving the search (enter still jumps
+// to its day and selects it there, same as before).
 func (m model) searchView() string {
 	s := m.srch
+	side := 0
+	if m.w >= 90 {
+		side = min(48, m.w*2/5)
+	}
+	listW := m.w - side
+	left := m.searchList(s, listW)
+	if side == 0 {
+		return strings.Join(left, "\n")
+	}
+	right := m.searchDetail(s, side-2)
+	var out []string
+	for i := 0; i < m.bodyH(); i++ {
+		l, r := "", ""
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(right) {
+			r = right[i]
+		}
+		out = append(out, fit(l, listW)+stDim.Render("│")+" "+fit(r, side-2))
+	}
+	return strings.Join(out, "\n")
+}
+
+// searchList is the header and result rows, at width w.
+func (m model) searchList(s *search, w int) []string {
 	count := stDim.Render(fmt.Sprintf("  %d · %s (ctrl+b wider)", len(s.shown), s.backLabel()))
 	if s.q.ranged() {
 		count = stDim.Render(fmt.Sprintf("  %d · ", len(s.shown))) + stAccent.Render(s.q.label)
 	}
-	lines := []string{fit(" "+s.input.View()+count, m.w), stDim.Render(strings.Repeat("─", m.w))}
+	count += stDim.Render(s.searchAIStatus())
+	lines := []string{fit(" "+s.input.View()+count, w), stDim.Render(strings.Repeat("─", w))}
 
 	rows := m.searchRows()
 	if len(s.shown) == 0 {
-		return strings.Join(append(lines, stDim.Render("   no matching events")), "\n")
+		return append(lines, stDim.Render("   no matching events"))
 	}
 	// keep the cursor visible
 	if s.cursor < s.offset {
@@ -430,7 +570,7 @@ func (m model) searchView() string {
 		}
 		extra += "  /" + e.Cal
 		if i == s.cursor {
-			lines = append(lines, stSel.Render(fit(" "+date+"  "+when+" "+rep+" ● "+oneLine(e.Title)+extra, m.w)))
+			lines = append(lines, stSel.Render(fit(" "+date+"  "+when+" "+rep+" ● "+oneLine(e.Title)+extra, w)))
 			continue
 		}
 		dateSt := stDim2
@@ -440,7 +580,16 @@ func (m model) searchView() string {
 			dateSt = stDim
 		}
 		lines = append(lines, fit(" "+dateSt.Render(date)+"  "+stDim2.Render(when)+" "+stDim.Render(rep)+" "+
-			evLine(e, "", oneLine(e.Title))+stDim.Render(extra), m.w))
+			evLine(e, "", oneLine(e.Title))+stDim.Render(extra), w))
 	}
-	return strings.Join(lines, "\n")
+	return lines
+}
+
+// searchDetail is the side panel: the cursor row's full details.
+func (m model) searchDetail(s *search, w int) []string {
+	if s.cursor < 0 || s.cursor >= len(s.shown) {
+		return nil
+	}
+	out := m.detailLines(s.shown[s.cursor], w)
+	return append(out, "", stDim.Render("enter: jump to its day & select it there"))
 }

@@ -353,6 +353,36 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, m.moveTo(msg.day), m.syncAfterWrite())
 	case syncDoneMsg:
 		return m, m.syncDone(msg)
+	case searchAIMsg:
+		if m.srch != nil {
+			current := strings.TrimSpace(m.srch.input.Value()) == msg.text
+			if msg.err != nil {
+				if current {
+					m.srch.aiState = msg.err.Error()
+				}
+				return m, nil
+			}
+			m.srch.aiCache[msg.text] = msg.res
+			if current {
+				m.srch.applySearchAI(msg.res)
+			}
+		}
+		return m, nil
+	case searchSemanticMsg:
+		if m.srch != nil {
+			current := strings.TrimSpace(m.srch.input.Value()) == msg.text
+			if msg.err != nil {
+				if current {
+					m.srch.aiState = msg.err.Error()
+				}
+				return m, nil
+			}
+			m.srch.semanticCache[msg.text] = msg.titles
+			if current {
+				m.srch.applySemanticMatch(msg.titles)
+			}
+		}
+		return m, nil
 	case execDoneMsg:
 		if msg.err != nil {
 			m.err = msg.err.Error()

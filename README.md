@@ -18,7 +18,7 @@ qkal add -x "gym mon 7pm /work"   # create directly
 qkal does not need the khal program. It reads the calendar folders (vdirs, e.g. synced by
 vdirsyncer) listed in its config: `$QKAL_CONFIG`, else `~/.config/qkal/config.toml`, else khal's
 own `~/.config/khal/config` (khal's format). Optional: [aichat](https://github.com/sigoden/aichat)
-for the AI fallback on the add screen (`QUICKCAL_AI=off` disables it).
+for the AI fallback on the add screen and on search (`QUICKCAL_AI=off` disables both).
 
 ## Config
 
@@ -106,8 +106,18 @@ the count: `today`, `next week`, `last month`, `this year`, `march`, `may 2025`,
 `来月`, `3月`, `2025年`). Filler words drop out, so `meeting with tanaka last month` looks for
 `meeting` and `tanaka` in last month; a date phrase alone lists the whole range.
 
-`↑` `↓` `ctrl+n` `ctrl+p` move, `ctrl+d` `ctrl+u` page, `enter` jumps to the event and selects it,
-`esc` clears the query, then closes.
+`↑` `↓` `ctrl+n` `ctrl+p` move, `ctrl+d` `ctrl+u` page. Past 90 columns a side panel shows the
+cursor row's full details (place, notes…), like the day view's, so checking an event never means
+leaving the list; `enter` still jumps to its day and selects it there. `esc` clears the query, then
+closes.
+
+A `ctrl+a` hint offers aichat, same fallback as the add screen (nothing sent until pressed), for
+two cases the local match above can't: date wording the parser doesn't cover ("between march and
+may", "since 2023", "past 3 months") - masked, only date/range words leave the machine - and a
+plain keyword search with no hits at all, where aichat is asked to match titles semantically
+("dinner" finding a "BBQ" event). That second case sends the event titles in the search window
+as they are (deduped, capped), since matching by meaning needs the real words; nothing else about
+the events leaves the machine.
 
 ## Add screen
 
