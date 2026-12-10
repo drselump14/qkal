@@ -13,6 +13,8 @@ qkal add             # just the quick-add screen (pop-up / hotkey window)
 qkal add --fit       # same, sizing its kitty window (and centring it with yabai)
 qkal add -n "gym mon 7pm /work"   # dry run: how it parses
 qkal add -x "gym mon 7pm /work"   # create directly
+qkal events --json   # events by day (default: today and 30 days on); --from / --to YYYY-MM-DD
+                     # --khal-colors: calendars in khal's own config colours
 ```
 
 qkal does not need the khal program. It reads the calendar folders (vdirs, e.g. synced by
@@ -170,3 +172,21 @@ calendars are refused.
   move with it). Series with individually changed occurrences can't be retimed here.
 - **Delete**: single events are removed; for repeating ones `o` excludes just that occurrence
   (EXDATE) and `a` removes the series.
+
+## Desktop widget
+
+`widget/` is a native macOS desktop widget (no Übersicht), laid out like `khal calendar` and in
+kitty's railscasts colours as khal shows them there: three months on the left, a week a row with the
+month named where it starts, ‹ › moving them a month (their title goes back to today), days in
+their events' calendar colours and today in reverse; the agenda
+on the right, by day, scrolling. Click a day to bring its events up in the agenda, an event or a
+day's title to open qkal on that day in kitty; `+` opens `qkal add --fit`. It reads
+`qkal events --json --khal-colors` every minute: calendars take the colours in khal's own config
+(`defaults write local.qkal.widget khal_colors -bool false` for qkal's).
+
+```sh
+widget/build.sh            # build, install to ~/.local/state/qkal and start
+widget/build.sh login      # also start at login
+widget/build.sh uninstall
+defaults write local.qkal.widget height -int 360   # width, height, ahead (months), opacity (default 0), font, qkal (path)
+```

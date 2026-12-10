@@ -762,6 +762,10 @@ func main() {
 		runConfig(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "events" {
+		runEvents(os.Args[2:])
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "add" {
 		fixPath()
 		detectTheme()
@@ -771,7 +775,7 @@ func main() {
 	viewFlag := flag.String("view", "day", "initial view: day, week, month or agenda")
 	dateFlag := flag.String("date", "", "initial date (YYYY-MM-DD), default today")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: qkal [-view day|week|month|agenda] [-date YYYY-MM-DD]\n       qkal add [--fit | -n TEXT | -x TEXT]   quick add (see qkal add -h)\n")
+		fmt.Fprintf(os.Stderr, "usage: qkal [-view day|week|month|agenda] [-date YYYY-MM-DD]\n       qkal add [--fit | -n TEXT | -x TEXT]   quick add (see qkal add -h)\n       qkal events [--from DATE] [--to DATE] [--json]   events by day\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
