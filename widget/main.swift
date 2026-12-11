@@ -461,15 +461,16 @@ struct AgendaColumn: View {
     }
 }
 
-// DayBlock is a day of the agenda: its title, then its events; today's
-// on a green tint, the day picked on a grey one.
+// DayBlock is a day of the agenda: its title, then its events. The day
+// picked sits on Liquid Glass (macOS 26+; a plain blur before), tinted
+// green when it is today; today also gets a green bar on its left edge.
 struct DayBlock: View {
     let day: CalDay
     @ObservedObject var model: Model
 
     var body: some View {
-        let tint: Color = day.date == model.today ? RC.green.opacity(0.16)
-            : day.date == model.selected ? RC.fg.opacity(0.10) : .clear
+        let picked = day.date == model.selected
+        let today = day.date == model.today
         VStack(alignment: .leading, spacing: 1) {
             DayTitle(day: day.date, model: model)
             ForEach(Array(day.events.enumerated()), id: \.offset) { _, e in
@@ -480,10 +481,36 @@ struct DayBlock: View {
                     .padding(.horizontal, 6).legible()
             }
         }
-        .padding(.bottom, 4)
-        .background(RoundedRectangle(cornerRadius: 6).fill(tint))
+        .padding(.bottom, 5)
+        .padding(.leading, today ? 4 : 0) // room for the bar
+        .overlay(alignment: .leading) {
+            if today {
+                Capsule().fill(RC.green).frame(width: 3).padding(.vertical, 7).padding(.leading, 3)
+            }
+        }
+        .modifier(Glass(on: picked, tint: today ? RC.green : nil))
+        .padding(.vertical, picked ? 3 : 0)
     }
 }
+
+struct Glass: ViewModifier {
+    let on: Bool
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        if !on {
+            content
+        } else if #available(macOS 26.0, *) {
+            content.glassEffect(tint.map { Glass.Kind.regular.tint($0.opacity(0.18)) } ?? .regular, in: shape)
+        } else {
+            content.background(shape.fill(.ultraThinMaterial))
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+extension Glass { typealias Kind = SwiftUI.Glass }
 
 struct DayTitle: View {
     let day: String
