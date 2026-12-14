@@ -65,6 +65,8 @@ type model struct {
 	parkVerb   string          // its qaVerb
 	yanked     *Event          // y: event to paste with p
 	addSession bool            // started as `qkal add`: stays on the add screen
+	addOnce    bool            // `qkal add --text`: closes once the event is added
+	addedOnce  string          // its title, then
 	editing    *Event          // event being edited on the quickcal line, nil when adding
 	editFrom   string          // the quickcal text the edit started from
 	srch       *search         // `/` search state, kept between opens
@@ -775,7 +777,7 @@ func main() {
 	viewFlag := flag.String("view", "day", "initial view: day, week, month or agenda")
 	dateFlag := flag.String("date", "", "initial date (YYYY-MM-DD), default today")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: qkal [-view day|week|month|agenda] [-date YYYY-MM-DD]\n       qkal add [--fit | -n TEXT | -x TEXT]   quick add (see qkal add -h)\n       qkal events [--from DATE] [--to DATE] [--json]   events by day\n")
+		fmt.Fprintf(os.Stderr, "usage: qkal [-view day|week|month|agenda] [-date YYYY-MM-DD]\n       qkal add [--fit | --text TEXT | -n TEXT | -x TEXT]   quick add (see qkal add -h)\n       qkal events [--from DATE] [--to DATE] [--json]   events by day\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

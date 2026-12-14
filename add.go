@@ -5,12 +5,17 @@ package main
 //
 //	qkal add                  TUI, stays open for more events
 //	qkal add --fit            TUI, sizing (and with yabai centring) its kitty window
+//	qkal add --text TEXT      TUI with TEXT filled in; closes once it is added
+//	                          (exit status 3: cancelled). With it:
+//	                          --cal NAME   start in this calendar, if there is one
+//	                          --status S   a message to show under the event
 //	qkal add -n TEXT          dry run: print how TEXT parses
 //	qkal add -x TEXT          create the event directly
 
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,9 +30,10 @@ func runAdd(args []string) {
 		fmt.Fprintln(os.Stderr, "qkal: no calendars in", khalConfigPath())
 		os.Exit(1)
 	}
-	if len(args) > 0 && args[0] == "--fit" {
-		quickadd.FitMode = true
-		args = args[1:]
+	opts, args, err := addFlags(args, m.cfg.writable())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "qkal add:", err)
+		os.Exit(2)
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -50,7 +56,7 @@ func runAdd(args []string) {
 			}
 			return
 		case "-h", "--help":
-			fmt.Println("usage: qkal add [--fit]      quick-add TUI\n       qkal add -n TEXT     dry run (show how TEXT parses)\n       qkal add -x TEXT     create the event")
+			fmt.Println("usage: qkal add [--fit]      quick-add TUI\n       qkal add [--fit] --text TEXT [--cal NAME] [--status MESSAGE]\n                            the same with TEXT filled in; closes once added\n       qkal add -n TEXT     dry run (show how TEXT parses)\n       qkal add -x TEXT     create the event")
 			return
 		}
 		fmt.Fprintln(os.Stderr, "qkal add: unknown argument", args[0])
@@ -58,13 +64,67 @@ func runAdd(args []string) {
 	}
 	// the whole app, starting on the add screen: ctrl+o shows the calendar
 	m.addSession = true
-	m, _ = m.openQuick(quickadd.Options{}, "added")
-	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithReportFocus()).Run()
+	m.addOnce = opts.Initial != ""
+	m, _ = m.openQuick(opts, "added")
+	end, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithReportFocus()).Run()
 	waitSyncs()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	if e, ok := end.(model); ok && e.addOnce {
+		os.Exit(e.finishOnce())
+	}
+}
+
+// addFlags reads the TUI's flags; rest is what follows them. A calendar
+// that is not among cals is left to the default.
+func addFlags(args, cals []string) (o quickadd.Options, rest []string, err error) {
+	for len(args) > 0 {
+		if args[0] == "--fit" {
+			quickadd.FitMode = true
+			args = args[1:]
+			continue
+		}
+		if args[0] != "--text" && args[0] != "--cal" && args[0] != "--status" {
+			break
+		}
+		if len(args) < 2 {
+			return o, nil, fmt.Errorf("%s needs a value", args[0])
+		}
+		switch v := args[1]; args[0] {
+		case "--text":
+			o.Initial = strings.TrimSpace(v)
+		case "--cal":
+			if slices.Contains(cals, v) {
+				o.Default = v
+			}
+		case "--status":
+			o.Status = v
+		}
+		args = args[2:]
+	}
+	return o, args, nil
+}
+
+// addCancelled is the exit status of `qkal add --text` closed without adding.
+const addCancelled = 3
+
+// finishOnce pushes the event of `qkal add --text` after the screen closed
+// and returns the exit status.
+func (m model) finishOnce() int {
+	if m.addedOnce == "" {
+		return addCancelled
+	}
+	fmt.Println("added:", m.addedOnce)
+	if c := m.cfg.syncCommand(); c != "" && m.cfg.syncOnWrite {
+		fmt.Println("syncing…")
+		if err := runSync(c); err != nil { // the window closes when we exit: keep it readable
+			fmt.Fprintf(os.Stderr, "qkal: added, but %v\n(press enter)", err)
+			fmt.Scanln()
+		}
+	}
+	return 0
 }
 
 // describe is the dry-run summary of a parsed event.

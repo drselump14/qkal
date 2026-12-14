@@ -11,6 +11,8 @@ qkal -view agenda    # day | week | month | agenda
 qkal -date 2026-12-24
 qkal add             # just the quick-add screen (pop-up / hotkey window)
 qkal add --fit       # same, sizing its kitty window (and centring it with yabai)
+qkal add --text "gym mon 7pm"     # add screen with the text filled in; closes once added
+                     # (--cal NAME: starting calendar, --status TEXT: a message to show; exit status 3: cancelled)
 qkal add -n "gym mon 7pm /work"   # dry run: how it parses
 qkal add -x "gym mon 7pm /work"   # create directly
 qkal events --json   # events by day (default: today and 30 days on); --from / --to YYYY-MM-DD

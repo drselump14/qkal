@@ -124,6 +124,10 @@ func quickEvents(st *store, d time.Time) []quickadd.Event {
 func (m model) updateQuick(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case quickadd.SavedMsg:
+		if m.addOnce && m.qaVerb == "added" {
+			m.addedOnce = msg.Ev.Title
+			return m, tea.Quit
+		}
 		if m.addSession && m.qaVerb == "added" { // `qkal add`: stay for the next one
 			m.qa.Reset("✓ added '" + msg.Ev.Title + "' · " + msg.Ev.StartDate.Format("Mon Jan 2") + " · " + msg.Ev.Calendar)
 			return m, tea.Batch(m.reloadAll(), m.syncAfterWrite())

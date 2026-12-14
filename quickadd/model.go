@@ -38,6 +38,7 @@ type Options struct {
 	// and leaves the edited event (same start, title) out of conflicts.
 	Initial string
 	Editing bool
+	Status  string // shown until something else is
 
 	// Ref is the parser's reference time ("tomorrow", "3pm"); zero = now.
 	Ref time.Time
@@ -111,6 +112,9 @@ func New(o Options) Model {
 		o: o, input: ti, curCal: o.Default,
 		focus: midnight(o.ref()), dayCache: map[string][]Event{},
 		aiOn: aiEnabled(), aiCache: map[string]*aiResult{},
+	}
+	if o.Status != "" {
+		m.status = yellow.Render(o.Status)
 	}
 	if o.Initial != "" {
 		m.input.SetValue(o.Initial)
